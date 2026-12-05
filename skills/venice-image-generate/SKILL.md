@@ -73,7 +73,7 @@ The request schema is **strict**: unknown fields are rejected with `400`.
 | `return_binary` | bool | `false` | `true` → raw image bytes; `false` → JSON with base64. |
 | `embed_exif_metadata` | bool | `false` | Embed prompt info in EXIF. |
 | `hide_watermark` | bool | `false` | Only matters on Venice's flat-priced models (`z-image-turbo`, `venice-sd35`, `chroma`, `lustify-*`, `wai-Illustrious`). All other models are never watermarked. Images classified as adult content and very small images are never watermarked either. |
-| `safe_mode` | bool | `true` | Blurs images classified as adult content. |
+| `safe_mode` | bool | key's `safeMode` | Blurs images classified as adult content. When omitted, the API key's `safeMode` decides (`false` for new keys, `true` for keys created before the setting existed); requests without a key (x402) blur. See [`venice-api-keys`](../venice-api-keys/SKILL.md#safemode). |
 | `anon_user_id` | string | — | Optional end-user identifier (printable ASCII, ≤ 128 chars, no `\|\|`) forwarded for upstream attribution. |
 | `inpaint` | — | — | **Removed** (disabled May 19 2025). Sending it is a `400`. Use [`/image/edit`](../venice-image-edit/SKILL.md). |
 
@@ -134,7 +134,7 @@ const b64 = res.data[0].b64_json
 | `size` | `auto` (default → 1024×1024), `256x256`, `512x512`, `1024x1024`, `1536x1024`, `1024x1536`, `1792x1024`, `1024x1792` | Mapped to width/height, so it only affects pixel-sized models; aspect-ratio models use their default aspect ratio. |
 | `output_format` | `jpeg` / `png` / `webp` | Defaults to `png`. |
 | `response_format` | `b64_json` (default) / `url` | `url` returns a `data:` URL (not a hosted URL). |
-| `moderation` | `auto` (default, safe mode on) / `low` (safe mode off) | — |
+| `moderation` | `auto` (default) / `low` | `low` turns blurring off. `auto` and `null` follow the API key's `safeMode`, the same as omitting `safe_mode` on `/image/generate`; requests without a key blur. To force blurring on a key with `safeMode: false`, use `/image/generate` with `safe_mode: true`. |
 | `n` | `1` | Only one image per call. |
 | `anon_user_id` | string | Same as on `/image/generate`. |
 | `quality`, `style`, `background`, `output_compression`, `user` | — | Accepted for OpenAI compatibility and ignored, but values must still be valid (`quality`: `auto`/`high`/`medium`/`low`/`hd`/`standard`; `style`: `vivid`/`natural`; `background`: `transparent`/`opaque`/`auto`; `output_compression`: 0–100). `user` is not used for inference and is not an alias of `anon_user_id`, but it does split the error budget per value (see [`venice-errors`](../venice-errors/SKILL.md#error-budget)). |
@@ -281,6 +281,7 @@ Content-policy violations are **not** an error on these endpoints. You get `200`
 - `variants > 1` requires `return_binary: false`.
 - Grok Imagine models return the provider's bytes unchanged when nothing is blurred, so the output format may not match `format` and EXIF isn't embedded. Trust `Content-Type`, or sniff the bytes.
 - Always check `x-venice-is-content-violation`. A blocked image still arrives as a `200`.
+- Omitting `safe_mode`, or sending `moderation: "auto"`, doesn't guarantee blurring: it follows the API key's `safeMode`, which is `false` on new keys. Send `safe_mode: true` when you need blurred output.
 - `style_references` on a model without `supportsStyleReferences: true` is a `400`, not a silent no-op.
 - `enhance_prompt` bills $0.04 each time it produces a rewrite. Leave it off for cost- or latency-sensitive calls.
 - For OpenAI-compat, `response_format: "url"` returns a **data URL**, not a hosted URL. Plan for that if you're saving to storage.
