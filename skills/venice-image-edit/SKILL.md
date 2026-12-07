@@ -22,7 +22,7 @@ For text-to-image generation, see [`venice-image-generate`](../venice-image-gene
 |---|---|---|---|---|
 | JSON input | `image`: raw base64, data URI, or `http(s)://` URL | `images[]`: raw base64, data URI, or `http(s)://` URLs | `image`: raw base64 only | `image` (base64 / data URI) **or** `image_url` |
 | Multipart input | one file in `image` | files in repeated `images` parts | one file in `image` | one file in `image` |
-| Min size | ≥ 65,536 px total and ≥ 64 px per side | same | same | not checked by Venice |
+| Min size | ≥ 16,384 px total (e.g. 128×128) | same | ≥ 65,536 px total | not checked by Venice |
 | Max size | ≤ 33,177,600 px (7680×4320) | same | output ≤ 16,777,216 px (4096×4096) | not checked by Venice |
 | Response | edited image bytes (PNG/JPEG/WebP) | edited image bytes | `image/png` | `image/png` with alpha |
 | Model | `model` (default `firered-image-edit`) | `modelId` (default `firered-image-edit`) | fixed: `upscaler` | fixed: `bria-bg-remover` |
@@ -162,7 +162,7 @@ Multipart accepts only file parts for `images` (no URLs or base64), and at most 
 | `x-venice-is-blurred` | `"true"` if `safe_mode` blurred the output. |
 | `x-venice-is-content-violation` | Always `"false"` on a `200`. Flagged edits return `422` instead (see errors). |
 | `x-venice-enhanced-prompt` | URL-encoded rewritten prompt (only when `enhance_prompt` produced one). |
-| `x-venice-model-deprecation-warning`, `x-venice-model-deprecation-date`, `x-venice-deprecated`, `x-venice-deprecated-replacement` | Deprecation signals for the model. |
+| `x-venice-model-deprecation-warning`, `x-venice-model-deprecation-date`, `x-venice-deprecated`, `x-venice-deprecated-replacement` | Present when the model is scheduled for deprecation, **or** when the requested ID was retired and its replacement served this request. `x-venice-deprecated-replacement` is the published replacement (or the model that actually ran). Compare with `x-venice-model-id`. |
 
 ## `/image/upscale`
 
@@ -229,12 +229,12 @@ curl https://api.venice.ai/api/v1/image/background-remove \
 | `404` | Edit / multi-edit: the provider couldn't find or fetch the input media (the body carries the provider's message). |
 | `413` | Multipart file over 25 MB, or request body too large. |
 | `415` | `/image/multi-edit` only, when the body is empty. A wrong `Content-Type` on any route is a `400` (`"'Content-Type' must be 'application/json'"`) — send JSON or multipart. |
-| `422` | Content-policy violation on edit / multi-edit (`{"error":"Your prompt violates the content policy of Venice.ai or the model provider"}`, no `code` field), or an image exceeds a pixel limit during processing (e.g. an `/image/edit` input over 8K). |
+| `422` | Content-policy violation on edit / multi-edit (`ImageContentViolationError`: `{"error":"Your prompt violates the content policy of Venice.ai or the model provider"}`, optional `credits_refunded`, `retryable`, `suggested_prompt`, `recommended_model`), or an input image over the pixel limit (`credits_refunded` / `retryable` absent). |
 | `429` | Rate limited, or the upstream provider is overloaded. |
 | `500` | Edit / upscale / background removal failed. |
 | `503` | Model at capacity — retry with jitter. |
 
-A `422` content-policy rejection is normally not charged. If Venice's own moderation blocks an image after the provider already generated it, the edit **is** charged. See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strategy.
+A content-policy `422` includes `credits_refunded`: `true` when the request ended without a charge, `false` when the image was generated and then rejected by moderation (charged). The field is absent on pixel-limit `422`s. See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strategy.
 
 ## Gotchas
 
