@@ -99,7 +99,7 @@ Body: `model` + `queue_id` (both required), optional `delete_media_on_completion
 - Processing: `200` JSON `{"status":"PROCESSING","average_execution_time":145000,"execution_duration":53200}` (ms; `average_execution_time` is a P80 estimate).
 - Completed (most models): `200` binary `video/mp4` body.
 - Completed (VPS-backed): `200` JSON `{"status":"COMPLETED", ...}` — fetch the `download_url` from the queue response.
-- Failed: a non-`200` JSON error (see [Errors](#errors)). Terminal failures (submit failures, content-policy rejections, provider-side failures, expired media) are recorded on the job, so re-polling the same `queue_id` returns the same error. A `429` is transient — back off and poll again.
+- Failed: a non-`200` JSON error (see [Errors](#errors)). A failure saved at submit time is replayed on every poll, with `credits_refunded` reporting whether the video credits were refunded (present on replayed `400` / `413` / `422` / `500`; absent when retrieve itself rejects the poll). Terminal failures (submit failures, content-policy rejections, provider-side failures, expired media) are recorded on the job, so re-polling the same `queue_id` returns the same error. A `429` is transient — back off and poll again.
 - `delete_media_on_completion: true` requests deletion of the stored output once it has been returned, replacing the separate `/video/complete` call.
 - `queue_id`s are scoped to the key's user and expire after 24 h; unknown or expired ids return `400` `"Request ID is invalid."`.
 
@@ -121,7 +121,7 @@ Body: `model` + `queue_id` only. Response: `200` `{"success": true}`, or `{"succ
 | `model` | string | Required. |
 | `prompt` | string | Required (≥ 1 non-whitespace char) except for upscale models and `minimax-h3-max-multi-angle`. Max length per model: 2500 default; `constraints.prompt_character_limit` otherwise (from 1000 for Runway up to 20000 for Wan 3.0). |
 | `negative_prompt` | string | Same max length as `prompt`. Ignored by models without negative-prompt support. |
-| `duration` | string | Required, from `constraints.durations` (values span `1s`–`30s`). Upscale and video-to-video models: omit it (server detects the source length) or send seconds as a string such as `"12.5"` (≤ 300) — the literal `"Auto"` is rejected. `seedance-2-5-reference-to-video-basic` also accepts `"-1"` / `"auto"` (match the source clip). |
+| `duration` | string | Required, from `constraints.durations`. The OpenAPI enum lists `1s`–`45s` plus `-1` / `auto` / `1 gen`; public `GET /models?type=video` currently tops out at `30s`. Upscale and video-to-video models: omit it (server detects the source length) or send seconds as a string such as `"12.5"` (≤ 300) — the literal `"Auto"` is rejected. `seedance-2-5-reference-to-video-basic` also accepts `"-1"` / `"auto"` (match the source clip). |
 | `aspect_ratio` | string | **Required** when the model lists `aspect_ratios`; rejected when the list is empty (image-driven models take the ratio from the input). The Seedance 2.0 R2V `-basic` models (standard / fast / mini) and `seedance-2-5-reference-to-video-basic` also accept `adaptive` / `auto` (match the source clip). |
 | `resolution` | string | From `constraints.resolutions`; defaults to the model default. Rejected when the model lists no resolutions, and on upscale models — use `upscale_factor`. |
 | `upscale_factor` | integer `1` / `2` / `4` | Upscale models only. `1` = enhancement only. Defaults to the model default (`2` for `topaz-video-upscale`). |
@@ -130,7 +130,7 @@ Body: `model` + `queue_id` only. Response: `200` `{"success": true}`, or `{"succ
 | `end_image_url` | URL or `data:` URL | End frame, on models that support one (otherwise `400`). **Required** for transition models (`pixverse-c1-transition`, `pixverse-v5.6-transition`, `flux-3-first-last-frame-to-video`). |
 | `audio_url` | URL or `data:` URL | Models with `audio_input: true`. WAV / MP3; generally ≤ 30 s and ≤ 15 MB. On Seedance 2.x R2V and MiniMax H3 R2V it is treated as one more reference audio (same per-clip limits). |
 | `video_url` | URL or `data:` URL | Required for upscale and video-to-video models. MP4, MOV, WebM and other common containers. |
-| `reference_image_urls[]` | URLs | R2V character / style references. Cap per model (4 if unspecified) — see [limits](#reference-media-limits). |
+| `reference_image_urls[]` | URLs | R2V character / style references. Schema `maxItems` is 50 (over that is `400`). Cap per model (4 if unspecified) — see [limits](#reference-media-limits). |
 | `reference_video_urls[]` | URLs | R2V motion / camera / style donors (`.mp4` / `.mov`). Also the source clip for Seedance edit / extend. |
 | `reference_audio_urls[]` | URLs | Voice, narration, or SFX donors (`.wav` / `.mp3`). On Seedance, reference them in the prompt as `<Audio 1>`, `<Audio 2>`. **Must be paired with at least one image or video reference** — audio-only is `400`. |
 | `reference_document_urls[]` | URLs, ≤ 1 | `wan-3-0-reference-to-video` only: a document (pdf, docx, pptx, xlsx, txt, md, …; ≤ 100 MB) or public webpage. |
@@ -139,7 +139,7 @@ Body: `model` + `queue_id` only. Response: `200` `{"success": true}`, or `{"succ
 | `camera_trajectory[]` | array, 2–12 | `minimax-h3-max-multi-angle` only — see [recipe](#h3-max-multi-angle-camera-orbit). |
 | `omni_reference_task_type` | `auto` / `reference` / `edit` / `extend` | `seedance-2-5-reference-to-video-basic` only (`editing` / `extension` accepted as aliases). `edit` / `extend` require `reference_video_urls`. Omitted with `reference_video_urls` present, Venice infers it from the prompt. |
 | `bitrate_mode` | `standard` / `high` | Seedance 2.0 / 2.5 models (not 1.5). Default `standard`; does not change the price. |
-| `image_references[]` | `{image_url, type?: subject\|background, ref_name?}` | Typed references (e.g. `pixverse-c1-reference-to-video`); reference as `@ref_name`. |
+| `image_references[]` | `{image_url, type?: subject\|background, ref_name?}` | Typed references (e.g. `pixverse-c1-reference-to-video`); reference as `@ref_name`. Schema `maxItems` is 50. |
 | `video_references[]` | `{video_url, ref_name?, audio_url?}` | Models with `per_reference_audio: true` (e.g. `wan-2-7-reference-to-video`): reference clips with optional per-entity voice. |
 | `voice_id` | string | `grok-imagine-1-5-reference-to-video-private`: a preset Grok voice id (e.g. `eve`; an invalid id's `400` lists the allowed values); uploaded audio is not supported. |
 | `consents` | object | Seedance face-consent attestation — see [Gotchas](#gotchas). Not used by any model that `/models` lists. |
@@ -297,17 +297,17 @@ async function waitForVideo(model: string, queueId: string, downloadUrl?: string
 
 | Code | Meaning |
 |---|---|
-| `400` | Invalid params (unsupported field for this model, bad enum, missing `prompt` / `image_url` / `video_url`, over-limit arrays, blocked or unreadable media URL, corrupted image). On `/video/retrieve`: `"Request ID is invalid."` for an unknown or expired `queue_id`. On `/video/complete`: the same message currently comes back for every `queue_id` issued by `/video/queue` — clean up with `delete_media_on_completion: true` instead (see [step 4](#4-clean-up-with-videocomplete)). |
+| `400` | Invalid params (unsupported field for this model, bad enum, missing `prompt` / `image_url` / `video_url`, over-limit arrays, blocked or unreadable media URL, corrupted image). On `/video/retrieve`: `"Request ID is invalid."` for an unknown or expired `queue_id`, **or** a submit-time failure replayed with `credits_refunded`. On `/video/complete`: the same message currently comes back for every `queue_id` issued by `/video/queue` — clean up with `delete_media_on_completion: true` instead (see [step 4](#4-clean-up-with-videocomplete)). |
 | `401` | Authentication failed. |
 | `402` | Insufficient balance or the API key's spend limit (checked on `/video/queue` before the charge). A wallet below the $0.10 floor gets the x402 `PAYMENT_REQUIRED` body and `PAYMENT-REQUIRED` header; a wallet above the floor but below this job's quote gets the plain `{"error":"Insufficient USD or Diem balance…"}` body with no header — top up via `/x402/top-up` and retry. |
 | `403` | Model unavailable in your region, not permitted by the API key's model-privacy setting, or an unauthenticated upscale quote. |
 | `404` | Model not found (any video endpoint). On `/video/retrieve`: media expired or already deleted. |
 | `409` | `/video/queue` only, unlisted face-enabled Seedance models: `{"error":{"code":"needs_consent",...},"consent_flow":"seedance","face_media_roles":[...],"consent":{"consent_version","policy_text"},"docs_url"}`. |
 | `410` | `/video/transcriptions` (retired). |
-| `413` | Payload too large — shrink or host the media instead of inlining `data:` URLs. |
-| `422` | Content policy or provider-side failure. Screening runs after the job is accepted, so these normally arrive on `/video/retrieve`: provider rejection `{"error":{"message","type":"provider_content_policy","credits_refunded",...}}` (may include `recommended_model`), or provider-side failure `{"error","credits_refunded"}` (plus `hint` when available). |
+| `413` | Payload too large — shrink or host the media instead of inlining `data:` URLs. On `/video/retrieve`, a submit-time `413` is replayed with `credits_refunded`; the field is absent when retrieve itself rejects the poll. |
+| `422` | Content policy or provider-side failure. Screening runs after the job is accepted, so these normally arrive on `/video/retrieve`: provider rejection `{"error":{"message","type":"provider_content_policy","credits_refunded",...}}` (may include `recommended_model`), or `VideoTaskFailedError` `{"error","credits_refunded"}` (both required) for other failures, including a content-policy block while the video was being submitted. |
 | `429` | Rate limit (`/video/queue` 40 req/min, `/video/retrieve` 120 req/min, authenticated upscale quotes 40 req/min — per user) or model overloaded. |
-| `500` | Inference or internal failure. A `500` replayed by `/video/retrieve` is terminal for that `queue_id` — resubmit (after revising the prompt / media if it may have been blocked). |
+| `500` | Inference or internal failure. A `500` replayed by `/video/retrieve` is terminal for that `queue_id` and includes `credits_refunded` when it was saved at submit time — resubmit (after revising the prompt / media if it may have been blocked). |
 | `502` | `/video/retrieve` only: the video finished but couldn't be fetched from the provider. Not recorded on the job — back off and poll again. |
 | `503` | Model offline or at capacity — retry later. |
 
@@ -317,7 +317,7 @@ See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strat
 
 - **The quote validates less than the queue.** Quote drops unsupported fields; queue returns `400` for them. Build the queue body from `/models` constraints, not from a successful quote.
 - **`aspect_ratio` is required on `/video/queue`** whenever the model lists aspect ratios, and forbidden when it lists none.
-- **Queue success ≠ generation success.** Moderation and provider errors surface on `/video/retrieve`, with the refund status in `credits_refunded` where present. Always handle non-`200` retrieve responses. Runway content-policy rejections are not refunded.
+- **Queue success ≠ generation success.** Moderation and provider errors surface on `/video/retrieve`, with the refund status in `credits_refunded` where present (`400` / `413` / `422` / `500` when retrieve is replaying a submit-time failure). Always handle non-`200` retrieve responses. Runway content-policy rejections are not refunded.
 - `download_url` is **only** returned for VPS-backed models (the Grok Imagine models) — check for the field, not the id. Handle both paths: binary from `/video/retrieve`, or `GET download_url` after `COMPLETED`. It expires within 24 h — download promptly.
 - Upscale models use `upscale_factor`, never `resolution` (queue rejects `resolution`; quote accepts `1x` / `2x` / `4x` only as a deprecated alias).
 - `GET /models` lists `"Auto"` as the duration for most upscale and video-to-video models, but `/video/queue` rejects the literal `"Auto"` — omit `duration` instead.
