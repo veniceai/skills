@@ -84,7 +84,7 @@ The body is permissive: other fields (`instructions`, `metadata`, `parallel_tool
 |---|---|---|
 | Message | `{role, content}` or `{type:"message", role, content}` | `role`: `user` / `assistant` / `system` / `developer` (`developer` becomes `system`). `content` is a string or an array of parts. |
 | Function call | `{type:"function_call", call_id, name, arguments}` | Replayed as an assistant tool call. |
-| Function output | `{type:"function_call_output", call_id, output}` | `output` may be a string, array, object, number, boolean, or null. `input_image` parts inside an array output are forwarded to the model as images. |
+| Function output | `{type:"function_call_output", call_id?, output}` | `output` is required and may be a string, array, object, number, boolean, or null. `input_image` parts inside an array output are forwarded to the model as images. `call_id` pairs the output with a prior `function_call`. When `call_id` is omitted or `null`, the spec treats it as an unpaired output: retained as attributed user context on translated routes. |
 | Reasoning | `{type:"reasoning", ...}` | Accepted but **discarded** — reasoning is not carried between turns. |
 | Item reference | `{type:"item_reference", id}` | Accepted but discarded (nothing is stored to reference). |
 
@@ -139,7 +139,7 @@ Content parts: `input_text`, `output_text` (to replay assistant output), and `in
 |---|---|
 | `reasoning` | Reasoning from thinking models. `summary[]` holds text; `encrypted_content` appears only if you sent `include: ["reasoning.encrypted_content"]` and the provider returned encrypted reasoning. Sending it back in `input` has no effect. |
 | `message` | Main text. `content[].type === "output_text"` with `annotations[]`. |
-| `function_call` | Tool call: `name`, JSON-string `arguments`, `call_id`. Answer with a `function_call_output` item with the same `call_id`. |
+| `function_call` | Tool call: `name`, JSON-string `arguments`, `call_id`. Answer with a `function_call_output` item with the same `call_id` (or omit `call_id` on translated routes to attach the output as attributed user context). |
 | `web_search_call` | Marker that Venice web search ran. |
 
 `url_citation` annotations are built only when the text contains single-index `^n^` markers — set `venice_parameters.enable_web_citations: true` to get them. Each annotation spans the marker itself; multi-index markers such as `^1,3^` are not annotated.
@@ -186,7 +186,7 @@ The spec lists an `X-Balance-Remaining` header on x402 `200` responses, but the 
 
 - `messages` → `input` (the same role/content objects work; system prompts go in as `role: "system"` or `"developer"` items).
 - `max_tokens` → `max_output_tokens`; `reasoning_effort` → `reasoning.effort`.
-- Tool results → `function_call_output` items keyed by `call_id`.
+- Tool results → `function_call_output` items keyed by `call_id`. On translated routes you may omit `call_id` (or send `null`) to attach the output as attributed user context instead of pairing it.
 - `venice_parameters.character_slug`, `enable_web_search`, `enable_web_citations`, `enable_web_scraping`, `include_venice_system_prompt` → pass inside `venice_parameters` (not as model suffixes).
 - `enable_x_search` → add an `{"type":"x_search"}` tool instead.
 - `strip_thinking_response` / `disable_thinking` → use `reasoning.enabled: false`.
@@ -198,3 +198,4 @@ The spec lists an `X-Balance-Remaining` header on x402 `200` responses, but the 
 - Reasoning items in `input` are discarded; there is no cross-turn reasoning carry-over on this endpoint.
 - `tool_choice` objects must be `{"type":"function","function":{"name":...}}`; the flat `{"type":"function","name":...}` form fails validation.
 - Stateless: `previous_response_id` is silently ignored, so omitting history silently loses context.
+- A `function_call_output` without `call_id` is valid: on translated routes it is kept as attributed user context, not dropped. Pair with `call_id` when you are answering a `function_call` from the previous turn.
