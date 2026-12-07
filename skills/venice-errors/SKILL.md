@@ -89,6 +89,14 @@ Returned by chat, responses, image edit and multi-edit, and audio generation. `/
 
 Check `credits_refunded`; optionally re-queue on `recommended_model`.
 
+Other `/video/retrieve` failures use `VideoTaskFailedError`:
+
+```json
+{ "error": "…", "credits_refunded": true }
+```
+
+Both fields are required. This is the `422` shape when retrieve replays a non-policy failure, including a content-policy block while the video was being submitted. Replayed submit-time failures can also arrive as `400` / `413` / `500` with the usual error schema plus `credits_refunded` (absent when retrieve itself rejects the poll).
+
 ### 7. `PayloadTooLargeError` - `413`
 
 ```json
@@ -162,11 +170,11 @@ On inference routes a bad `SIGN-IN-WITH-X` returns `{ "error": "<message>", "cod
 | `404` | `StandardError` | Unknown model ("Specified model not found: …", sometimes with a suggestion or a "has been deprecated. Please use …" hint), unknown character, expired media. | Fix the ID. |
 | `409` | `{ error: { code: "needs_consent", message }, consent_flow, face_media_roles, consent, docs_url }` (video) or `{ error, message, details }` (x402) | `/video/queue` needs consent (only on unlisted model ids; listed models never ask), or an x402 top-up that is already processed or still settling (`error` holds the code, e.g. `"PAYMENT_IN_PROGRESS"` — retry shortly). | See [`venice-video`](../venice-video/SKILL.md) / [`venice-x402`](../venice-x402/SKILL.md). |
 | `410` | `StandardError` | Retired endpoint (`GET /billing/usage`, `POST /video/transcriptions`). Message names the replacement. | Migrate. **Never retry.** |
-| `413` | `PayloadTooLargeError` | JSON body over 35 MB (`"Request body exceeds the maximum allowed size."`) or a multipart file over 25 MB. | Shrink the upload. |
+| `413` | `PayloadTooLargeError` | JSON body over 35 MB (`"Request body exceeds the maximum allowed size."`) or a multipart file over 25 MB. `/video/retrieve` may replay a submit-time `413` with `credits_refunded`. | Shrink the upload. |
 | `415` | `StandardError` | Rare: `/image/multi-edit` with an empty body, or a body sent with a `Content-Encoding` / charset the server can't decode (`"Request encoding is not supported"`). A wrong `Content-Type` on any route is answered with `400`. | Fix headers. |
-| `422` | `ContentViolationError`, `ProviderContentPolicyError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). | Change the prompt / media. One retry with `suggested_prompt` if offered. |
+| `422` | `ContentViolationError`, `ProviderContentPolicyError`, `VideoTaskFailedError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). On `/video/retrieve`, read `credits_refunded`. | Change the prompt / media. One retry with `suggested_prompt` if offered. |
 | `429` | `StandardError` or `{ error, code }` | Request/token rate limit, error budget exhausted, model overloaded, x402 concurrency (`X402_CONCURRENCY_LIMIT`, 5 in-flight per wallet), or a per-route limiter (crypto RPC, `/x402/*`, `/tee/*`, retired endpoints). | See rate limits below. |
-| `500` | `StandardError` | Unexpected failure. | Backoff and retry. |
+| `500` | `StandardError` | Unexpected failure. A `500` replayed by `/video/retrieve` is terminal for that `queue_id` and may include `credits_refunded`. | Backoff and retry a **new** queue; do not keep polling a recorded `500`. |
 | `502` | `StandardError` | Upstream failure (TTS, ASR, TEE, video fetch). | Backoff and retry. |
 | `503` | `StandardError` | Model offline or at capacity. | Backoff; consider a fallback model. |
 | `504` | `StandardError` | Request took too long. Mostly non-streaming chat. | Use `stream: true` or a smaller request. |
