@@ -200,7 +200,7 @@ Each `GET /models?type=music` entry's `model_spec` exposes:
 | `402` | Insufficient balance. Bearer → `{"error":"Insufficient USD or Diem balance…"}`, or `"API key USD|DIEM spend limit exceeded…"` when the key's own cap is hit (no `code` field). x402: below the $0.10 floor → `PAYMENT_REQUIRED` body with top-up info; above the floor but below the quote → the same plain `{"error":"Insufficient USD or Diem balance…"}` body (no `code`) — check `/x402/balance/{wallet}` and top up. |
 | `403` | A `PRIVATE_ONLY` key calling an `anonymized` model, or region restriction. |
 | `404` | Unknown `model`; or on retrieve, media not found / expired / already deleted. |
-| `422` | Content policy violation (queue or retrieve). May include `suggested_prompt`. Charge refunded (except a DIEM charge from a previous epoch). |
+| `422` | Content policy violation (queue or retrieve). May include `suggested_prompt` and `retryable`. When `retryable` is `false`, do not resend the same request. Charge refunded (except a DIEM charge from a previous epoch). |
 | `429` | Rate limited (40/min queue, 120/min retrieve, per user). |
 | `500` | Inference failure. |
 | `503` | Model at capacity — retry later. |

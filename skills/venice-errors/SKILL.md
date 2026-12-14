@@ -1,6 +1,6 @@
 ---
 name: venice-errors
-description: Handle Venice API errors correctly. Covers the error body shapes (StandardError, DetailedError with validation details/issues, OpenAI-style context_length_exceeded, upstream provider rejections with request_id including TypeSafe/FastAPI validation errors, ContentViolationError, ProviderContentPolicyError, PayloadTooLargeError, the two x402 402 bodies), every meaningful status code (400-504, including 410 for retired endpoints and 403 for modelPrivacy, region, and ipAllowlist), the three families of rate-limit headers, the per-key error budget (FAILED_REQUESTS / UNSUPPORTED_FEATURE_REQUESTS), Retry-After on overloaded models, SSE stream errors, and a backoff strategy that won't trip the error budget.
+description: Handle Venice API errors correctly. Covers the error body shapes (StandardError and DetailedError with optional venice_request_id / inference_request_id, OpenAI-style context_length_exceeded, upstream provider rejections with request_id including TypeSafe/FastAPI validation errors, ContentViolationError with retryable, ProviderContentPolicyError, PayloadTooLargeError, the two x402 402 bodies), every meaningful status code (400-504, including 410 for retired endpoints and 403 for modelPrivacy, region, and ipAllowlist), the three families of rate-limit headers, the per-key error budget (FAILED_REQUESTS / UNSUPPORTED_FEATURE_REQUESTS), Retry-After on overloaded models, SSE stream errors, and a backoff strategy that won't trip the error budget.
 ---
 
 # Venice errors & retries
@@ -11,7 +11,7 @@ Most Venice errors are `{ "error": "<message>" }`, but several paths add structu
 
 ### 1. `StandardError` - simple message
 
-The default for 4xx/5xx.
+The default for 4xx/5xx. Optional `venice_request_id` and `inference_request_id` (UUIDv7) are documented in [Request-ID correlation](#request-id-correlation).
 
 ```json
 { "error": "Authentication failed" }
@@ -68,11 +68,12 @@ FastAPI-style validation errors (e.g. from the TypeSafe provider behind `POST /d
 ```json
 {
   "error": "Your prompt violates the content policy of Venice.ai or the model provider",
+  "retryable": false,
   "suggested_prompt": "A cinematic instrumental track inspired by stormy weather and dramatic tension."
 }
 ```
 
-Returned by chat, responses, image edit and multi-edit, and audio generation. `/image/generate` does not use it (a blocked image comes back as a `200` with `x-venice-is-content-violation: true`), and video content-policy rejections arrive on `/video/retrieve` rather than on queue. `suggested_prompt` is only emitted by `/audio/queue` and `/audio/retrieve`; when present, retry once with it if the user consents. Other `422`s include `"Your input was blocked by content moderation."` and media-validation failures (image too large, bad aspect ratio, audio/video duration out of range, ASR unable to process the audio).
+Returned by chat, responses, image edit and multi-edit, and audio generation. `/image/generate` does not use it (a blocked image comes back as a `200` with `x-venice-is-content-violation: true`), and video content-policy rejections arrive on `/video/retrieve` rather than on queue. `retryable: false` is a hard block — do not resend the same request. `suggested_prompt` is only emitted by `/audio/queue` and `/audio/retrieve`; when present, retry once with it if the user consents. Other `422`s include `"Your input was blocked by content moderation."` and media-validation failures (image too large, bad aspect ratio, audio/video duration out of range, ASR unable to process the audio).
 
 ### 6. `ProviderContentPolicyError` - `422` on `/video/retrieve`
 
@@ -164,7 +165,7 @@ On inference routes a bad `SIGN-IN-WITH-X` returns `{ "error": "<message>", "cod
 | `410` | `StandardError` | Retired endpoint (`GET /billing/usage`, `POST /video/transcriptions`). Message names the replacement. | Migrate. **Never retry.** |
 | `413` | `PayloadTooLargeError` | JSON body over 35 MB (`"Request body exceeds the maximum allowed size."`) or a multipart file over 25 MB. | Shrink the upload. |
 | `415` | `StandardError` | Rare: `/image/multi-edit` with an empty body, or a body sent with a `Content-Encoding` / charset the server can't decode (`"Request encoding is not supported"`). A wrong `Content-Type` on any route is answered with `400`. | Fix headers. |
-| `422` | `ContentViolationError`, `ProviderContentPolicyError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). | Change the prompt / media. One retry with `suggested_prompt` if offered. |
+| `422` | `ContentViolationError`, `ProviderContentPolicyError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). | Change the prompt / media. If `retryable` is `false`, do not resend the same request. One retry with `suggested_prompt` if offered. |
 | `429` | `StandardError` or `{ error, code }` | Request/token rate limit, error budget exhausted, model overloaded, x402 concurrency (`X402_CONCURRENCY_LIMIT`, 5 in-flight per wallet), or a per-route limiter (crypto RPC, `/x402/*`, `/tee/*`, retired endpoints). | See rate limits below. |
 | `500` | `StandardError` | Unexpected failure. | Backoff and retry. |
 | `502` | `StandardError` | Upstream failure (TTS, ASR, TEE, video fetch). | Backoff and retry. |
@@ -287,7 +288,16 @@ Overload errors use `type: "server_error"`, `code: "model_overloaded"` and may c
 
 ## Request-ID correlation
 
-Upstream-rejection bodies on chat carry `request_id`, and `/crypto/rpc/{network}` sets an `X-Request-ID` header on proxied responses. Include either (plus `x-venice-version` from the response headers) in support tickets. Other routes don't guarantee a request ID, so keep your own client-side correlation ID too.
+Most error bodies now accept optional UUIDv7 fields (present when the request recorded them; quote them in support tickets along with `x-venice-version`):
+
+| Field | Matches header | When |
+|---|---|---|
+| `venice_request_id` | `X-Request-Id` | Transport ID for this HTTP request. |
+| `inference_request_id` | `X-Inference-Request-Id` | Canonical inference ID. Omitted when the request never recorded one. |
+
+`StandardError`, `DetailedError`, `ContentViolationError`, `ImageContentViolationError`, and `VideoTaskFailedError` all declare both. They are **not** required, so keep handling `{ "error": "…" }` alone.
+
+Chat upstream-rejection bodies still use a separate `request_id` field (see [shape 4](#4-upstream-provider-rejection-400)). `/crypto/rpc/{network}` sets `X-Request-Id` (UUIDv7) on proxied responses — see [`venice-crypto-rpc`](../venice-crypto-rpc/SKILL.md). Keep a client-side correlation ID as well.
 
 ## Common gotchas
 
