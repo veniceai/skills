@@ -156,7 +156,7 @@ Exceptions worth knowing: context-length overflows on chat return an OpenAI-styl
 - Drop-in: `/chat/completions`, `/responses`, `/embeddings`, `/images/generations`, `/audio/speech`, `/audio/transcriptions`, `/models`.
 - Accepted but ignored for compat: `user`, `store` (on chat). `user` is **not** an alias of Venice's `anon_user_id` (it does partition the error budget - see [`venice-errors`](../venice-errors/SKILL.md#error-budget)).
 - Venice-only extensions live under `venice_parameters` - the full set on `/chat/completions`, a seven-field subset (`character_slug`, `enable_e2ee`, `enable_web_search`, `enable_web_scraping`, `enable_web_citations`, `include_venice_system_prompt`, `include_search_results_in_stream`) on `/responses`.
-- Model feature suffixes (e.g. `zai-org-glm-5-1:enable_web_search=on`, `kimi-k2-6:strip_thinking_response=true&disable_thinking=true`) flip `venice_parameters` via the model ID - see [`venice-chat`](../venice-chat/SKILL.md#model-feature-suffixes).
+- Model feature suffixes (e.g. `zai-org-glm-5-1:enable_web_search=on&web_search_provider=exa`, `kimi-k2-6:strip_thinking_response=true&disable_thinking=true`) flip `venice_parameters` via the model ID - see [`venice-chat`](../venice-chat/SKILL.md#model-feature-suffixes).
 - A trait name (`default_reasoning`) or a legacy alias (`gpt-4o`) can be sent as `model`; Venice resolves it. See [`venice-models`](../venice-models/SKILL.md).
 
 ## Versioning
