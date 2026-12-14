@@ -136,7 +136,7 @@ Set on every response relayed from the node (any status) and on idempotent repla
 |---|---|
 | `X-Venice-RPC-Credits` | Total credits charged (sum over the batch). On a replay it repeats the original call's credits, although the replay itself is not billed. |
 | `X-Venice-RPC-Cost-USD` | Dollar cost to 8 decimal places. |
-| `X-Request-ID` | 32-char correlation ID — include in support tickets. |
+| `X-Request-Id` | UUIDv7 — include in support tickets. A response replayed from the idempotency cache carries the original request's ID. |
 | `Idempotent-Replayed` | `"true"` when served from the idempotency cache. |
 
 On `2xx` the `Content-Type` is always `application/json`; upstream error bodies are sanitized before being forwarded. The spec also lists `X-Balance-Remaining` for x402 callers, but the proxy does not set it — use `GET /x402/balance/{walletAddress}`.
@@ -164,7 +164,7 @@ curl -X POST https://api.venice.ai/api/v1/crypto/rpc/ethereum-mainnet \
   -d '{"jsonrpc":"2.0","method":"eth_sendRawTransaction","params":["0x..."],"id":1}'
 ```
 
-- The full response (status, body, credits, `X-Request-ID`) is cached for **24 hours** keyed on `(user, idempotency-key)`.
+- The full response (status, body, credits, `X-Request-Id`) is cached for **24 hours** keyed on `(user, idempotency-key)`.
 - A replay with the same body returns the cached response with `Idempotent-Replayed: true` and is **not billed again**. Replays still count toward the per-minute rate limit.
 - Same key + **different body** ⇒ `400`.
 - A key that doesn't match the pattern is **silently ignored** (the request runs without idempotency) — validate keys client-side.
