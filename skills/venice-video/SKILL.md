@@ -60,7 +60,7 @@ Response: `{"quote": 0.55}` (USD).
 - The quote endpoint **discards** fields a model doesn't use (e.g. `audio` on a model with `audio_configurable: false`, `aspect_ratio` on a model with no `aspect_ratios`, unknown keys) — `/video/queue` rejects them. A successful quote does not prove the queue body is valid.
 - **Upscale models** (`topaz-video-upscale`): quote requires a Bearer API key (`403` without one, so x402 wallets can't quote them — queue directly and rely on the `402` balance check) and `video_url` — Venice fetches the file to detect duration, FPS, and height (`400` if it can't read it). `duration` is ignored. Pass `upscale_factor` (`1` / `2` / `4`) to price the factor you will queue; `resolution: "1x"` / `"2x"` / `"4x"` is a deprecated alias.
 - **Video-to-video models** (e.g. `wan-2-7-video-to-video`): `video_url` is required; duration is detected from the file.
-- **R2V models with reference-video support** (Seedance 2.x, MiniMax H3 / H3 Max, Wan 3.0 R2V, …): pass `reference_video_total_duration` (aggregate seconds of all reference videos, capped at the model's aggregate limit — e.g. 15 for Seedance 2.0 / H3 / Wan 3.0, 30 for Seedance 2.5; over the cap is `400`). Reference video is billed, so omitting it returns the no-reference price, which under-quotes. `reference_image_count` (≤ the model's reference-image cap, else `400`) prices models billed per input image; omitted, one image is billed.
+- **R2V models with reference-video support** (Seedance 2.x, MiniMax H3 / H3 Max, Wan 3.0 R2V, …): pass `reference_video_total_duration` (aggregate seconds of all reference videos, capped at the model's aggregate limit — e.g. 15 for Seedance 2.0 / H3 / Wan 3.0, 30 for Seedance 2.5; over the cap is `400`). Reference video is billed, so omitting it returns the no-reference price, which under-quotes. `reference_image_count` (≤ the model's reference-image cap, else `400`) prices models billed per input image; omitted, one image is billed. When `constraints.reference_video_plus_output_max_seconds` is set, `/video/queue` also rejects a longer *reference + output* pair with `422` before charging — that check is not part of the quote.
 
 ### 2. Submit with `/video/queue`
 
@@ -81,7 +81,7 @@ curl https://api.venice.ai/api/v1/video/queue \
 
 Response: `{ "model": "...", "queue_id": "uuid" }`, plus `download_url` for VPS-backed models.
 
-- Validation and the balance check happen before the `200`; API-key callers are also charged then (x402 wallet callers are charged once the job is accepted). Content screening and the provider submit run **after** the response, so those failures are reported on `/video/retrieve`, not here. Failures are normally refunded (`credits_refunded` in the error body reports the outcome where present), with one exception: the Runway models (`runway-gen4-5`, `runway-gen4-5-text`, `runway-gen4-turbo`) keep the charge when the provider rejects the request on content policy (`credits_refunded: false`).
+- Validation and the balance check happen before the `200`; API-key callers are also charged then (x402 wallet callers are charged once the job is accepted). A `503` `"The model is temporarily offline. Please try again later."` is returned before charging. Content screening and the provider submit run **after** the response, so those failures are reported on `/video/retrieve`, not here. Failures are normally refunded (`credits_refunded` in the error body reports the outcome where present), with one exception: the Runway models (`runway-gen4-5`, `runway-gen4-5-text`, `runway-gen4-turbo`) keep the charge when the provider rejects the request on content policy (`credits_refunded: false`).
 - `download_url` is returned for **VPS-backed** models — currently every Grok Imagine video model, including the `*-private` ids and `grok-imagine-1-5-lite-text-to-video` / `grok-imagine-1-5-lite-image-to-video`. Decide by whether the queue response contains `download_url`, not by the model id. When it does, `/video/retrieve` returns JSON status only; `GET` the `download_url` (no auth header) once status is `COMPLETED`. Valid up to 24 h.
 
 ### 3. Poll with `/video/retrieve`
@@ -99,7 +99,7 @@ Body: `model` + `queue_id` (both required), optional `delete_media_on_completion
 - Processing: `200` JSON `{"status":"PROCESSING","average_execution_time":145000,"execution_duration":53200}` (ms; `average_execution_time` is a P80 estimate).
 - Completed (most models): `200` binary `video/mp4` body.
 - Completed (VPS-backed): `200` JSON `{"status":"COMPLETED", ...}` — fetch the `download_url` from the queue response.
-- Failed: a non-`200` JSON error (see [Errors](#errors)). Terminal failures (submit failures, content-policy rejections, provider-side failures, expired media) are recorded on the job, so re-polling the same `queue_id` returns the same error. A `429` is transient — back off and poll again.
+- Failed: a non-`200` JSON error (see [Errors](#errors)). Terminal failures (submit failures, content-policy rejections, provider-side failures, expired media) are recorded on the job, so re-polling the same `queue_id` returns the same error. A `429` or a `502` is transient — back off and poll again. A `503` without `credits_refunded` is capacity — poll again; a `503` that includes `credits_refunded` is a recorded submit-time failure — stop.
 - `delete_media_on_completion: true` requests deletion of the stored output once it has been returned, replacing the separate `/video/complete` call.
 - `queue_id`s are scoped to the key's user and expire after 24 h; unknown or expired ids return `400` `"Request ID is invalid."`.
 
@@ -164,7 +164,7 @@ The limits differ per model. Current caps for common R2V families (as of 2026-09
 | `gemini-omni-flash-1-1-reference-to-video` | 10 | — | — |
 | `gemini-omni-flash-reference-to-video` | 3 | — | — |
 
-Over-limit arrays are `400`. When a model lists `constraints.reference_image_min_aspect_ratio` / `reference_image_max_aspect_ratio` (0.4 and 2.5 on Seedance and MiniMax H3), images outside that width/height ratio are rejected; images below `reference_image_min_short_side_pixels` are upscaled automatically.
+Over-limit arrays are `400`. When a model lists `constraints.reference_video_plus_output_max_seconds`, `/video/queue` returns `422` before charging if the reference videos plus the output last longer than that (live `GET /models?type=video` currently sets `30` on the Wan 3.0 R2V family). When a model lists `constraints.reference_image_min_aspect_ratio` / `reference_image_max_aspect_ratio` (0.4 and 2.5 on Seedance and MiniMax H3), images outside that width/height ratio are rejected; images below `reference_image_min_short_side_pixels` are upscaled automatically.
 
 ## Common recipes
 
@@ -278,7 +278,11 @@ async function waitForVideo(model: string, queueId: string, downloadUrl?: string
     }
     const body = await res.json()
     if (!res.ok) {
-      // Job failures are replayed here (e.g. 422 with credits_refunded). 429 / 502 / 503 are transient.
+      // Recorded failures replay credits_refunded (including a 503 saved at submit). Stop.
+      if (body.credits_refunded !== undefined) {
+        throw new Error(`video failed (${res.status}): ${JSON.stringify(body)}`)
+      }
+      // 429 / 502 / a 503 without credits_refunded are transient.
       if ([429, 502, 503].includes(res.status)) { await new Promise(r => setTimeout(r, 15000)); continue }
       throw new Error(`video failed (${res.status}): ${JSON.stringify(body)}`)
     }
@@ -309,7 +313,7 @@ async function waitForVideo(model: string, queueId: string, downloadUrl?: string
 | `429` | Rate limit (`/video/queue` 40 req/min, `/video/retrieve` 120 req/min, authenticated upscale quotes 40 req/min — per user) or model overloaded. |
 | `500` | Inference or internal failure. A `500` replayed by `/video/retrieve` is terminal for that `queue_id` — resubmit (after revising the prompt / media if it may have been blocked). |
 | `502` | `/video/retrieve` only: the video finished but couldn't be fetched from the provider. Not recorded on the job — back off and poll again. |
-| `503` | Model offline or at capacity — retry later. |
+| `503` | `/video/queue`: model temporarily offline (not charged) — retry later or pick another model. `/video/retrieve`: at capacity (retry) unless the body includes `credits_refunded`, which means a submit-time failure was recorded — stop for that `queue_id`. |
 
 See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strategy.
 

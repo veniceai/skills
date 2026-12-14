@@ -83,7 +83,8 @@ result=$(curl -sS https://api.venice.ai/api/v1/video/retrieve \
 case "$result" in
   "200 video/"*)  echo "saved clip.mp4" ;;
   "200 "*)        cat clip.mp4; rm -f clip.mp4 ;;  # PROCESSING, or COMPLETED for a download_url model
-  429*|502*|503*) rm -f clip.mp4; echo "busy, poll again later" ;;
+  429*|502*)      rm -f clip.mp4; echo "busy, poll again later" ;;
+  503*)           cat clip.mp4; rm -f clip.mp4; echo "503: poll again unless JSON includes credits_refunded" ;;
   *)              cat clip.mp4; rm -f clip.mp4 ;;  # failed: stop polling, every poll returns this error
 esac
 ```
@@ -102,6 +103,7 @@ Video is the most expensive thing Venice generates, and the charge happens when 
 | `402` | Insufficient balance | Tell the user; don't retry. |
 | `422` | Content policy rejection, before or after queuing | Rephrase; don't resubmit the same prompt. |
 | `429` | Rate limit while queuing or polling | Back off, then poll again. |
+| `503` | Queue: model offline (not charged). Retrieve: capacity, or a recorded submit-time failure when `credits_refunded` is present | Retry later unless `credits_refunded` is in the body — then stop. |
 
 Full error handling is in [`venice-errors`](../venice-errors/SKILL.md).
 
