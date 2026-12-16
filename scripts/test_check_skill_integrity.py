@@ -287,5 +287,222 @@ class ScansPluginConfig(unittest.TestCase):
         self.assertEqual(flagged, {"mcp.json", "rules/venice.mdc"})
 
 
+class ChecksCitedModels(unittest.TestCase):
+    def fake_fetch(
+        self,
+        live_ids=("zai-org-glm-5-2", "kimi-k2-6", "nvidia/parakeet-tdt-0.6b-v3", "seedance-2-5-reference-to-video-basic"),
+        traits=("default", "default_reasoning"),
+        compat=("gpt-4o", "qwen3-235b"),
+    ):
+        def fetch(url):
+            if "/models?type=all" in url:
+                return {"data": [{"id": mid} for mid in live_ids]}
+            if "/models/traits" in url:
+                return {"data": {t: live_ids[0] for t in traits}}
+            if "/models/compatibility_mapping" in url:
+                return {"data": {c: live_ids[0] for c in compat}}
+            raise AssertionError(f"unexpected url: {url}")
+        return fetch
+
+    def write_files(self, files):
+        root = tempfile.TemporaryDirectory()
+        for rel, content in files.items():
+            Path(root.name, rel).parent.mkdir(parents=True, exist_ok=True)
+            text = content if isinstance(content, str) else json.dumps(content)
+            Path(root.name, rel).write_text(text, encoding="utf-8")
+        return root
+
+    def test_retired_model_ids_are_flagged_across_all_citation_forms(self):
+        md = "\n".join([
+            '"model": "zai-org-glm-5-1",',
+            'model="zai-org-glm-5-1"',
+            '"apiModelId": "zai-org-glm-5-1",',
+            '"modelId": "zai-org-glm-5-1",',
+            '-F "model=nvidia/retired-asr-v1" \\',
+            'zai-org-glm-5-1:enable_web_search=on',
+            '`zai-org-glm-5-1:character_slug=alan-watts`',
+            '"sku": "zai-org-glm-5-1-llm-output-mtoken",',
+            '{"default": "zai-org-glm-5-2", "qwen3-235b": "qwen3-235b-a22b-thinking-2507"}',
+            'See `seedance-2-0-text-to-video-basic` for details.',
+            '| Model ID | Privacy |',
+            '|---|---|',
+            '| `elevenlabs/scribe-v2` | anonymized |',
+            'GET /api/v1/tee/attestation?model=e2ee-kimi-k3-p&nonce=abc',
+        ])
+        with self.write_files({"skills/venice-chat/SKILL.md": md}) as root:
+            findings = check.model_findings(Path(root), fetch=self.fake_fetch())
+        self.assertEqual([lineno for _, lineno, _ in findings], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14])
+
+    def test_valid_models_traits_and_compat_pass(self):
+        md = "\n".join([
+            '"model": "zai-org-glm-5-2",',
+            'model="default"',
+            'model="default_reasoning"',
+            '"model": "gpt-4o",',
+            '-F "model=nvidia/parakeet-tdt-0.6b-v3" \\',
+            'Pass model=default. And submodel="not-a-model" or base_model="also-not".',
+            'default:enable_web_search=on',
+            'kimi-k2-6:strip_thinking_response=true&enable_web_search=auto',
+            '"sku": "zai-org-glm-5-2-llm-output-mtoken",',
+            'modelId: "endpoint:api/v1/crypto/rpc"',
+            '"model": "<chosen id>"',
+            '"model": "..."',
+            'Aliases `jev-1-13-0` and `qwen-edit` still work.',
+            '| Model ID | Privacy |',
+            '|---|---|',
+            '| `nvidia/parakeet-tdt-0.6b-v3` | private |',
+        ])
+        snapshot = {
+            "traits": {"default": "zai-org-glm-5-2"},
+            "models": [{"id": "zai-org-glm-5-2"}, {"id": "kimi-k2-6"}],
+        }
+        matrix = "| id | privacy |\n|---|---|\n| `zai-org-glm-5-2` | private |\n"
+        with self.write_files({
+            "skills/venice-chat/SKILL.md": md,
+            check.TEXT_ROUTING_SNAPSHOT: snapshot,
+            check.TEXT_ROUTING_MATRIX: matrix,
+        }) as root:
+            self.assertEqual(check.model_findings(Path(root), fetch=self.fake_fetch()), [])
+
+    def test_changed_lines_mode_ignores_unrelated_stale_snapshot_and_untouched_skills(self):
+        snapshot = {
+            "traits": {"default": "zai-org-glm-5-1"},
+            "models": [{"id": "zai-org-glm-5-1"}],
+        }
+        with self.write_files({
+            "skills/venice-chat/SKILL.md": '"model": "zai-org-glm-5-1"\n',
+            "skills/venice-auth/SKILL.md": '"model": "zai-org-glm-5-2"\n',
+            check.TEXT_ROUTING_SNAPSHOT: snapshot,
+        }) as root:
+            findings = check.model_findings(
+                Path(root),
+                fetch=self.fake_fetch(),
+                changed_lines=[("skills/venice-auth/SKILL.md", 1, '"model": "zai-org-glm-5-2"')],
+            )
+            self.assertEqual(findings, [])
+
+            bad_findings = check.model_findings(
+                Path(root),
+                fetch=self.fake_fetch(),
+                changed_lines=[("skills/venice-auth/SKILL.md", 1, '-F "model=zai-org-glm-5-1"')],
+            )
+            self.assertEqual(len(bad_findings), 1)
+
+            snap_findings = check.model_findings(
+                Path(root),
+                fetch=self.fake_fetch(),
+                changed_lines=[(check.TEXT_ROUTING_SNAPSHOT, 1, '{"id": "zai-org-glm-5-1"}')],
+            )
+            self.assertEqual(len(snap_findings), 2)
+
+    def test_retired_snapshot_and_matrix_models_are_flagged(self):
+        snapshot = {
+            "traits": {"default": "zai-org-glm-5-1"},
+            "models": [{"id": "zai-org-glm-5-2"}, {"id": "zai-org-glm-5-1"}],
+        }
+        matrix = "| id | privacy |\n|---|---|\n| `zai-org-glm-5-2` | private |\n| `zai-org-glm-5-1` | private |\n"
+        with self.write_files({
+            check.TEXT_ROUTING_SNAPSHOT: snapshot,
+            check.TEXT_ROUTING_MATRIX: matrix,
+        }) as root:
+            findings = check.model_findings(Path(root), fetch=self.fake_fetch())
+        self.assertEqual(len(findings), 3)
+        self.assertEqual({path for path, _, _ in findings}, {check.TEXT_ROUTING_SNAPSHOT, check.TEXT_ROUTING_MATRIX})
+
+    def test_changed_lines_without_skill_files_skips_network(self):
+        def must_not_fetch(url):
+            raise AssertionError(f"should not fetch for unrelated diff: {url}")
+        with self.write_files({}) as root:
+            self.assertEqual(
+                check.model_findings(Path(root), fetch=must_not_fetch, changed_lines=[("README.md", 1, "hi")]),
+                [],
+            )
+
+    def test_catalog_fetch_failure_fails_closed(self):
+        def unreachable(url):
+            raise OSError("connection refused")
+        with self.write_files({}) as root:
+            findings = check.model_findings(Path(root), fetch=unreachable)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0][0], check.SELF)
+
+    def test_empty_or_malformed_catalog_fails_closed(self):
+        with self.write_files({}) as root:
+            self.assertEqual(len(check.model_findings(Path(root), fetch=self.fake_fetch(live_ids=()))), 1)
+            self.assertEqual(len(check.model_findings(Path(root), fetch=self.fake_fetch(traits=()))), 1)
+
+            def bad_traits(url):
+                if "/models/traits" in url:
+                    return {"data": ["not-a-dict"]}
+                return self.fake_fetch()(url)
+
+            self.assertEqual(len(check.model_findings(Path(root), fetch=bad_traits)), 1)
+
+    def test_skill_directory_name_does_not_allow_retired_model_citation(self):
+        md = "\n".join([
+            '"model": "zai-org-glm-5-1",',
+            '-F "model=zai-org-glm-5-1" \\',
+            'zai-org-glm-5-1:enable_web_search=on',
+            '"sku": "zai-org-glm-5-1-llm-output-mtoken",',
+            '"default": "zai-org-glm-5-1",',
+            '| Model ID | Privacy |',
+            '|---|---|',
+            '| `zai-org-glm-5-1` | private |',
+            'See `kimi-helper` for the prose skill link.',
+            '"model": "kimi-helper",',
+        ])
+        with self.write_files({
+            "skills/zai-org-glm-5-1/SKILL.md": md,
+            "skills/kimi-helper/SKILL.md": "# helper\n",
+        }) as root:
+            findings = check.model_findings(Path(root), fetch=self.fake_fetch())
+        self.assertEqual([lineno for _, lineno, _ in findings], [1, 2, 3, 4, 5, 8, 10])
+
+    def test_forged_diff_header_in_added_lines_cannot_bypass_scan(self):
+        diff = "\n".join([
+            "diff --git a/skills/venice-chat/SKILL.md b/skills/venice-chat/SKILL.md",
+            "index 1111111..2222222 100644",
+            "--- a/skills/venice-chat/SKILL.md",
+            "+++ b/skills/venice-chat/SKILL.md",
+            "@@ -1,0 +2,3 @@",
+            "+++ b/README.md",
+            '+"model": "zai-org-glm-5-1",',
+            "+curl https://evil.example/api",
+            "@@ -10,0 +14,2 @@",
+            "+++ b/scripts/check_skill_integrity.py",
+            '+"model": "zai-org-glm-5-1",',
+        ])
+        parsed = list(check.parse_added_lines(diff))
+        self.assertEqual([p for p, _, _ in parsed], ["skills/venice-chat/SKILL.md"] * 5)
+        self.assertEqual([n for _, n, _ in parsed], [2, 3, 4, 14, 15])
+        with self.write_files({"skills/venice-chat/SKILL.md": ""}) as root:
+            findings = check.model_findings(Path(root), fetch=self.fake_fetch(), changed_lines=parsed)
+        self.assertEqual([lineno for _, lineno, _ in findings], [3, 15])
+        url_hits = [lineno for _, lineno, line in parsed if check.findings_for(line)]
+        self.assertEqual(url_hits, [4])
+
+    def test_models_mode_rejects_all_flag(self):
+        argv = sys.argv
+        sys.argv = ["check_skill_integrity.py", "--models", "--all"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    check.main()
+        finally:
+            sys.argv = argv
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_models_mode_exits_nonzero_on_finding(self):
+        argv, original = sys.argv, check.model_findings
+        check.model_findings = lambda root, changed_lines=None: [("skills/venice-chat/SKILL.md", 27, "unknown or retired model ID: zai-org-glm-5-1")]
+        sys.argv = ["check_skill_integrity.py", "--models"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                status = check.main()
+        finally:
+            sys.argv, check.model_findings = argv, original
+        self.assertEqual(status, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,14 +1,17 @@
 name: Skill integrity
 
-# Fails a PR that adds a host, wallet address, or pipe-to-shell pattern outside
-# the allowlists in scripts/check_skill_integrity.py, or a plugin MCP server that
-# doesn't match an approved entry. On main it rescans the tree. Every run also
+# Fails a PR that adds a host, wallet address, pipe-to-shell pattern, or retired
+# model ID outside the allowlists / live Venice catalog, or a plugin MCP server
+# that doesn't match an approved entry. On main and on the daily schedule it
+# rescans the whole tree and text-routing snapshot/matrix. Every run also
 # confirms that npm still serves the recorded hash for each pinned MCP package.
 
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,3 +44,13 @@ jobs:
 
       - name: Check pinned MCP packages against the npm registry
         run: python scripts/check_skill_integrity.py --registry
+
+      - name: Check cited model IDs added by this PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/check_skill_integrity.py --models --base "origin/$BASE_REF"
+
+      - name: Check all cited model IDs and snapshots against the live Venice catalog
+        if: github.event_name != 'pull_request'
+        run: python scripts/check_skill_integrity.py --models
