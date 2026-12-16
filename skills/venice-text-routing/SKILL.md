@@ -41,7 +41,7 @@ Pick the *least restrictive* tier that satisfies the request — restricting tie
 | **TEE** | `capabilities.supportsTeeAttestation: true` | Runs inside a hardware Trusted Execution Environment with remote attestation (`GET /api/v1/tee/attestation`) | Regulated data, verifiable/signed inference. |
 | **E2EE** | `capabilities.supportsE2EE: true` | TEE + client-side encryption (ECDH secp256k1 → HKDF-SHA256 → AES-256-GCM); Venice relays ciphertext only | Strongest. Healthcare, legal, secrets. Requires the E2EE flow in [`venice-chat`](../venice-chat/SKILL.md#e2ee-end-to-end-encryption). |
 
-Today every listed TEE model is also E2EE-capable and uses an `e2ee-*` ID (e.g. `e2ee-glm-5-3-p`, `e2ee-kimi-k3-p`, `e2ee-qwen3-8-27b`). **TEE and E2EE use the same model ID**: send E2EE headers for E2EE, omit them (or set `venice_parameters.enable_e2ee: false`) for TEE-only. Legacy `tee-*` IDs are unlisted aliases of `e2ee-*` models — don't route on the prefix; use the capability flags.
+Today every listed TEE model is also E2EE-capable and uses an `e2ee-*` ID (e.g. `e2ee-glm-5-3-p`, `e2ee-kimi-k3-1-pro-p`, `e2ee-qwen3-8-27b`). **TEE and E2EE use the same model ID**: send E2EE headers for E2EE, omit them (or set `venice_parameters.enable_e2ee: false`) for TEE-only. Legacy `tee-*` IDs are unlisted aliases of `e2ee-*` models — don't route on the prefix; use the capability flags.
 
 E2EE trade-offs: on E2EE requests Venice injects no web search, scraping, character, or Venice system prompt, and `file` parts return `400`; the E2EE guide also requires `stream: true` and lists function calling as unsupported (`supportsFunctionCalling` describes the model, not E2EE mode). Several E2EE models also have small limits (e.g. `e2ee-qwen-2-5-7b-p`: 32K context, 4,096 output tokens). E2EE is **not** supported on `/responses`; TEE-only is (with `enable_e2ee: false`).
 
@@ -174,10 +174,10 @@ Walk top-down. Stop at the first rule that applies.
 
 When the prompt maps cleanly to a named trait, skip the matrix and resolve the trait from the snapshot's `traits` block (sourced from `GET /models/traits?type=text`). Trait names also work directly as the `model` value in a request.
 
-| Trait | Use for | Resolves to (2026-10-02) |
+| Trait | Use for | Resolves to (2026-12-16) |
 |---|---|---|
-| `default` | Generic chat / catch-all. | `zai-org-glm-5-2` |
-| `function_calling_default` | Agent loops, tool use. | `zai-org-glm-5-2` |
+| `default` | Generic chat / catch-all. | `deepseek-v4-1-flash-1017-uncensored` |
+| `function_calling_default` | Agent loops, tool use. | `deepseek-v4-1-flash-1017-uncensored` |
 | `default_reasoning` | "Think step by step" without specifying a model. | `kimi-k3` |
 | `default_code` | Code generation / refactor / review. | `deepseek-v4-pro-0813` |
 | `default_vision` | Vision input, no other special needs. | `qwen-3-8-27b` |
