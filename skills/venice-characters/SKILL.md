@@ -154,7 +154,7 @@ The request `model` is always what runs — Venice does **not** switch to the ch
 ### Via feature suffix on the `model` string
 
 ```json
-{ "model": "zai-org-glm-5-1:character_slug=alan-watts", "messages": [...] }
+{ "model": "default:character_slug=alan-watts", "messages": [...] }
 ```
 
 Useful when the client library (OpenAI SDK, LangChain, etc.) can't add `venice_parameters`. See [`venice-chat`](../venice-chat/SKILL.md#model-feature-suffixes) for the full suffix grammar.

@@ -19,12 +19,14 @@ For the OpenAI Responses-style shape (typed `output[]` blocks), see [`venice-res
 
 ## Minimal request
 
+Pass a trait such as `default` (or pick a concrete model ID from `GET /models?type=text`; see [`venice-models`](../venice-models/SKILL.md)):
+
 ```bash
 curl https://api.venice.ai/api/v1/chat/completions \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "zai-org-glm-5-1",
+    "model": "default",
     "messages": [{"role": "user", "content": "Why is the sky blue?"}]
   }'
 ```
@@ -36,7 +38,7 @@ import os
 from openai import OpenAI
 client = OpenAI(api_key=os.environ["VENICE_API_KEY"], base_url="https://api.venice.ai/api/v1")
 resp = client.chat.completions.create(
-    model="zai-org-glm-5-1",
+    model="default",
     messages=[{"role": "user", "content": "Summarize today's AI news."}],
     extra_body={"venice_parameters": {"enable_web_search": "auto", "include_venice_system_prompt": False}},
 )
@@ -143,9 +145,9 @@ Values are URL-decoded; booleans are `true` / `false`. Suffixes override the sam
 Unknown keys are silently ignored. `enable_e2ee` and `enable_x_search` are **not** suffix keys. Suffixes only apply on `/chat/completions` — `/responses` resolves the model but ignores the suffix.
 
 ```
-zai-org-glm-5-1:enable_web_search=on
+default:enable_web_search=on
 kimi-k2-6:strip_thinking_response=true&enable_web_search=auto
-zai-org-glm-5-1:character_slug=alan-watts
+default:character_slug=alan-watts
 ```
 
 ## Messages and modalities
@@ -231,8 +233,8 @@ Any content part can carry `{"cache_control": {"type": "ephemeral"}}` or `{"type
 
 ```json
 {
-  "model": "zai-org-glm-5-1",
-  "reasoning": {"effort": "medium"},
+  "model": "default_reasoning",
+  "reasoning": {"effort": "high"},
   "messages": [{"role": "user", "content": "Prove there are infinitely many primes."}]
 }
 ```
