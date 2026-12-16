@@ -7,9 +7,11 @@ changed host or recipient is the edit worth stopping. The allowlists below live
 under scripts/, which CODEOWNERS routes to a required reviewer.
 
 Usage:
-    python scripts/check_skill_integrity.py --base origin/main   # lines added since base
-    python scripts/check_skill_integrity.py --all                # every line in the tree
-    python scripts/check_skill_integrity.py --registry           # recorded MCP package hashes vs npm
+    python scripts/check_skill_integrity.py --base origin/main          # lines added since base
+    python scripts/check_skill_integrity.py --all                       # every line in the tree
+    python scripts/check_skill_integrity.py --registry                  # recorded MCP package hashes vs npm
+    python scripts/check_skill_integrity.py --models                    # cited model IDs + snapshot vs live /models
+    python scripts/check_skill_integrity.py --models --base origin/main # model IDs on lines added since base
 
 Exit code 1 when anything is flagged. Stdlib only.
 """
@@ -22,6 +24,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from urllib.parse import quote
 
@@ -103,6 +106,42 @@ LOCAL_SOURCES = {"./", "."}
 PLUGIN_MANIFESTS = [".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json"]
 RUNNABLE_PATHS = ["hooks", "hooks.json", ".lsp.json", "monitors", "bin"]
 RUNNABLE_FIELDS = ["hooks", "lspServers", "monitors"]
+
+VENICE_API_BASE = "https://api.venice.ai/api/v1"
+MODEL_FIELD = re.compile(
+    r"""(?<![A-Za-z0-9_])["']?(?:model|modelId|apiModelId|model_id)["']?\s*[:=]\s*["']([A-Za-z0-9][A-Za-z0-9._:@=/&/-]*)["']"""
+)
+# Multipart form fields such as curl -F "model=nvidia/parakeet-tdt-0.6b-v3".
+MULTIPART_MODEL = re.compile(r"""(?:^|[\s"'`?&=])model=([A-Za-z0-9][A-Za-z0-9._/@:-]*)""")
+MODEL_SUFFIX = re.compile(
+    r"""(?:^|[\s`"'(\[])([a-z0-9][a-z0-9._/-]*):(?:"""
+    r"enable_web_search|enable_web_citations|enable_web_scraping|"
+    r"include_venice_system_prompt|include_search_results_in_stream|"
+    r"return_search_results_as_documents|character_slug|"
+    r"strip_thinking_response|disable_thinking)="
+)
+MODEL_SKU = re.compile(r'"sku"\s*:\s*"([a-z0-9][a-z0-9._-]*)-llm-(?:input|output)-mtoken"')
+BACKTICK_TOKEN = re.compile(r"`([A-Za-z0-9][A-Za-z0-9._/@:-]+)`")
+MAP_ENTRY = re.compile(r'"([A-Za-z0-9._-]+)"\s*:\s*"([A-Za-z0-9][A-Za-z0-9._/@:-]*)"')
+NON_MODEL_ID_PREFIXES = ("endpoint:", "http://", "https://")
+# Documented unlisted aliases that Venice accepts even though GET /models does
+# not list them. Drop an entry if Venice stops accepting the alias.
+UNLISTED_MODEL_ALIASES = {
+    "jev-1-13-0",
+    "qwen-edit",
+    "typesafe-jev",
+}
+# Single-segment prefixes too generic to identify a model family on their own;
+# for models starting with one of these we require two segments (e.g. text-embedding-).
+GENERIC_MODEL_PREFIXES = {
+    "text", "venice", "image", "video", "audio", "step", "long",
+    "meta", "amazon", "google", "openai", "auto", "fast", "pro",
+    "max", "mini", "open", "code", "chat",
+}
+MODEL_TABLE_HEADERS = {"model", "model id", "model family"}
+TABLE_SEPARATOR = re.compile(r"^\|\s*:?---")
+TEXT_ROUTING_SNAPSHOT = "skills/venice-text-routing/snapshots/text-routing.json"
+TEXT_ROUTING_MATRIX = "skills/venice-text-routing/routing-matrix.md"
 
 
 def looks_like_base58_address(token: str) -> bool:
@@ -277,8 +316,271 @@ def marketplace_source_findings(root: Path) -> list[tuple[str, str]]:
 
 
 def fetch_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=30) as response:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "veniceai-skills-integrity/0.1",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
         return json.load(response)
+
+
+def model_family_prefixes(live_ids: set[str]) -> set[str]:
+    prefixes: set[str] = set()
+    for model_id in live_ids:
+        parts = re.split(r"[-/]", model_id.lower())
+        if len(parts) < 2:
+            continue
+        first = parts[0]
+        if len(first) >= 3 and first not in GENERIC_MODEL_PREFIXES:
+            prefixes.add(f"{first}-")
+            prefixes.add(f"{first}/")
+        else:
+            sep = "/" if model_id[len(first):len(first) + 1] == "/" else "-"
+            two = f"{first}{sep}{parts[1]}"
+            prefixes.add(f"{two}-")
+            prefixes.add(f"{two}/")
+    return prefixes
+
+
+def is_model_table_header(cell: str) -> bool:
+    header = cell.strip().lower()
+    return header in MODEL_TABLE_HEADERS or header.startswith("resolves to")
+
+
+def model_table_columns(lines: list[str]) -> dict[int, list[int]]:
+    """Map 1-based line numbers of Markdown table data rows to model column indices."""
+    columns_by_line: dict[int, list[int]] = {}
+    active_cols: list[int] = []
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            active_cols = []
+            continue
+        if TABLE_SEPARATOR.match(stripped):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if idx + 1 < len(lines) and TABLE_SEPARATOR.match(lines[idx + 1].strip()):
+            active_cols = [col for col, header in enumerate(cells) if is_model_table_header(header)]
+            continue
+        if active_cols:
+            columns_by_line[idx + 1] = active_cols
+    return columns_by_line
+
+
+def extract_model_refs(
+    line: str,
+    prefixes: Collection[str] = (),
+    map_keys: Collection[str] = (),
+    table_cols: Sequence[int] = (),
+    ignored_prose_tokens: Collection[str] = (),
+) -> list[str]:
+    refs: list[str] = []
+
+    def add(raw: str) -> None:
+        cleaned = raw.rstrip(".")
+        if not cleaned or cleaned.startswith(NON_MODEL_ID_PREFIXES) or any(ch in cleaned for ch in "*{<"):
+            return
+        base = cleaned.split(":", 1)[0]
+        if base and base not in refs:
+            refs.append(base)
+
+    for pattern in (MODEL_FIELD, MULTIPART_MODEL, MODEL_SUFFIX, MODEL_SKU):
+        for match in pattern.finditer(line):
+            add(match.group(1))
+
+    if map_keys:
+        for map_match in MAP_ENTRY.finditer(line):
+            if map_match.group(1) in map_keys:
+                add(map_match.group(2))
+
+    if table_cols:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for col in table_cols:
+            if col < len(cells):
+                for match in BACKTICK_TOKEN.finditer(cells[col]):
+                    add(match.group(1))
+
+    if prefixes:
+        for match in BACKTICK_TOKEN.finditer(line):
+            token = match.group(1)
+            if token.startswith("/") or any(ch in token for ch in "*{<"):
+                continue
+            base = token.split(":", 1)[0]
+            if base in ignored_prose_tokens:
+                continue
+            if any(base.lower().startswith(prefix) for prefix in prefixes):
+                add(token)
+
+    return refs
+
+
+def fetch_valid_models(fetch=fetch_json, base_url: str = VENICE_API_BASE) -> tuple[set[str], set[str], set[str]]:
+    base = base_url.rstrip("/")
+    models_payload = fetch(f"{base}/models?type=all")
+    models_data = models_payload.get("data") if isinstance(models_payload, dict) else None
+    if not isinstance(models_data, list):
+        raise ValueError("GET /models?type=all returned invalid data")
+    live_ids = {
+        entry["id"]
+        for entry in models_data
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+    if not live_ids:
+        raise ValueError("GET /models?type=all returned no model IDs")
+
+    traits_payload = fetch(f"{base}/models/traits?type=all")
+    traits_data = traits_payload.get("data") if isinstance(traits_payload, dict) else None
+    if not isinstance(traits_data, dict):
+        raise ValueError("GET /models/traits?type=all returned invalid data")
+    traits = {k for k in traits_data if isinstance(k, str)}
+    if not traits:
+        raise ValueError("GET /models/traits?type=all returned no traits")
+
+    compat: set[str] = set()
+    for compat_type in ("text", "embedding"):
+        compat_payload = fetch(f"{base}/models/compatibility_mapping?type={compat_type}")
+        compat_data = compat_payload.get("data") if isinstance(compat_payload, dict) else None
+        if not isinstance(compat_data, dict):
+            raise ValueError(f"GET /models/compatibility_mapping?type={compat_type} returned invalid data")
+        compat |= {k for k in compat_data if isinstance(k, str)}
+
+    alias_keys = traits | compat
+    return live_ids, live_ids | alias_keys | UNLISTED_MODEL_ALIASES, alias_keys
+
+
+def snapshot_model_findings(root: Path, live_ids: set[str]) -> list[tuple[str, int, str]]:
+    found: list[tuple[str, int, str]] = []
+    snapshot_path = root / TEXT_ROUTING_SNAPSHOT
+    if snapshot_path.is_file():
+        snapshot = read_json_object(snapshot_path)
+        if snapshot is None:
+            found.append((TEXT_ROUTING_SNAPSHOT, 1, "not a JSON object"))
+        else:
+            for entry in snapshot.get("models") or []:
+                model_id = entry.get("id") if isinstance(entry, dict) else None
+                if isinstance(model_id, str) and model_id not in live_ids:
+                    found.append((TEXT_ROUTING_SNAPSHOT, 1, f"retired model ID in snapshot: {model_id}"))
+            for trait, model_id in (snapshot.get("traits") or {}).items():
+                if isinstance(model_id, str) and model_id not in live_ids:
+                    found.append((TEXT_ROUTING_SNAPSHOT, 1, f"trait {trait} points to retired model ID: {model_id}"))
+    return found
+
+
+def matrix_model_findings(root: Path, live_ids: set[str]) -> list[tuple[str, int, str]]:
+    found: list[tuple[str, int, str]] = []
+    matrix_path = root / TEXT_ROUTING_MATRIX
+    if matrix_path.is_file():
+        lines = matrix_path.read_text(encoding="utf-8").splitlines()
+        cols_by_line: dict[int, list[int]] = {}
+        active_cols: list[int] = []
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                active_cols = []
+                continue
+            if TABLE_SEPARATOR.match(stripped):
+                continue
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            if idx + 1 < len(lines) and TABLE_SEPARATOR.match(lines[idx + 1].strip()):
+                active_cols = [
+                    col for col, header in enumerate(cells)
+                    if header.lower() == "id" or is_model_table_header(header)
+                ]
+                continue
+            if active_cols:
+                cols_by_line[idx + 1] = active_cols
+        for lineno, cols in cols_by_line.items():
+            cells = [cell.strip() for cell in lines[lineno - 1].strip().strip("|").split("|")]
+            for col in cols:
+                if col < len(cells):
+                    for match in BACKTICK_TOKEN.finditer(cells[col]):
+                        model_id = match.group(1)
+                        if model_id not in live_ids:
+                            found.append((TEXT_ROUTING_MATRIX, lineno, f"retired model ID in routing matrix: {model_id}"))
+    return found
+
+
+def is_checked_skill_doc(path: str) -> bool:
+    return path.startswith("skills/") and path.endswith("/SKILL.md")
+
+
+def model_findings(
+    root: Path,
+    fetch=fetch_json,
+    base_url: str = VENICE_API_BASE,
+    changed_lines: list[tuple[str, int, str]] | None = None,
+) -> list[tuple[str, int, str]]:
+    if changed_lines is not None:
+        changed_files = {path for path, _, _ in changed_lines}
+        has_relevant = (
+            TEXT_ROUTING_SNAPSHOT in changed_files
+            or TEXT_ROUTING_MATRIX in changed_files
+            or any(is_checked_skill_doc(path) for path in changed_files)
+        )
+        if not has_relevant:
+            return []
+
+    try:
+        live_ids, valid_refs, alias_keys = fetch_valid_models(fetch=fetch, base_url=base_url)
+    except Exception as error:
+        return [(SELF, 1, f"couldn't read live Venice model catalog: {error}")]
+
+    prefixes = model_family_prefixes(live_ids)
+    skills_dir = root / "skills"
+    skill_names = {entry.name for entry in skills_dir.iterdir() if entry.is_dir()} if skills_dir.is_dir() else set()
+    found: list[tuple[str, int, str]] = []
+
+    if changed_lines is not None:
+        table_cache: dict[str, dict[int, list[int]]] = {}
+        changed_files = {path for path, _, _ in changed_lines}
+        for path, lineno, line in changed_lines:
+            if not is_checked_skill_doc(path):
+                continue
+            if path not in table_cache:
+                file_path = root / path
+                table_cache[path] = (
+                    model_table_columns(file_path.read_text(encoding="utf-8").splitlines())
+                    if file_path.is_file() else {}
+                )
+            cols = table_cache[path].get(lineno, ())
+            for ref in extract_model_refs(
+                line,
+                prefixes=prefixes,
+                map_keys=alias_keys,
+                table_cols=cols,
+                ignored_prose_tokens=skill_names,
+            ):
+                if ref not in valid_refs:
+                    found.append((path, lineno, f"unknown or retired model ID: {ref}"))
+        if TEXT_ROUTING_SNAPSHOT in changed_files:
+            found += snapshot_model_findings(root, live_ids)
+        if TEXT_ROUTING_MATRIX in changed_files:
+            found += matrix_model_findings(root, live_ids)
+        return found
+
+    if skills_dir.is_dir():
+        for skill_md in sorted(skills_dir.rglob("SKILL.md")):
+            rel = str(skill_md.relative_to(root))
+            lines = skill_md.read_text(encoding="utf-8").splitlines()
+            table_cols = model_table_columns(lines)
+            for lineno, line in enumerate(lines, 1):
+                cols = table_cols.get(lineno, ())
+                for ref in extract_model_refs(
+                    line,
+                    prefixes=prefixes,
+                    map_keys=alias_keys,
+                    table_cols=cols,
+                    ignored_prose_tokens=skill_names,
+                ):
+                    if ref not in valid_refs:
+                        found.append((rel, lineno, f"unknown or retired model ID: {ref}"))
+
+    found += snapshot_model_findings(root, live_ids)
+    found += matrix_model_findings(root, live_ids)
+    return found
 
 
 def registry_findings(fetch=fetch_json) -> list[tuple[str, str]]:
@@ -296,20 +598,30 @@ def registry_findings(fetch=fetch_json) -> list[tuple[str, str]]:
     return found
 
 
+HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def parse_added_lines(diff: str):
+    path, lineno, in_header = None, 0, False
+    for raw in diff.splitlines():
+        if raw.startswith("diff --git "):
+            path, in_header = None, True
+        elif in_header and raw.startswith("+++ "):
+            path = raw[6:] if raw.startswith("+++ b/") else None
+        elif HUNK_HEADER.match(raw):
+            in_header = False
+            lineno = int(HUNK_HEADER.match(raw).group(1))
+        elif not in_header and raw.startswith("+") and path:
+            yield path, lineno, raw[1:]
+            lineno += 1
+
+
 def added_lines(base: str):
     diff = subprocess.run(
         ["git", "diff", "--unified=0", "--no-color", f"{base}...HEAD", "--", *SCANNED_PATHS],
         check=True, capture_output=True, text=True,
     ).stdout
-    path, lineno = None, 0
-    for raw in diff.splitlines():
-        if raw.startswith("+++ "):
-            path = raw[6:] if raw.startswith("+++ b/") else None
-        elif raw.startswith("@@"):
-            lineno = int(re.search(r"\+(\d+)", raw).group(1))
-        elif raw.startswith("+") and path:
-            yield path, lineno, raw[1:]
-            lineno += 1
+    yield from parse_added_lines(diff)
 
 
 def all_lines():
@@ -327,14 +639,26 @@ def all_lines():
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--base", help="git ref to diff against; only added lines are checked")
-    mode.add_argument("--all", action="store_true", help="check every line in the scanned paths")
-    mode.add_argument("--registry", action="store_true", help="check each recorded MCP package hash against npm")
+    parser.add_argument("--base", help="git ref to diff against; only added lines are checked")
+    parser.add_argument("--all", action="store_true", help="check every line in the scanned paths")
+    parser.add_argument("--registry", action="store_true", help="check each recorded MCP package hash against npm")
+    parser.add_argument("--models", action="store_true", help="check cited model IDs against live GET /models (combine with --base to check added lines only)")
     args = parser.parse_args()
+
+    if args.registry and (args.all or args.base or args.models):
+        parser.error("--registry cannot be combined with other modes")
+    if args.all and args.base:
+        parser.error("--all and --base are mutually exclusive")
+    if args.models and args.all:
+        parser.error("--models already scans all skills; omit --all (or combine with --base for added lines only)")
+    if not (args.registry or args.models or args.all or args.base):
+        parser.error("one of --base, --all, --registry, or --models is required")
 
     if args.registry:
         problems = [(path, 1, finding) for path, finding in registry_findings()]
+    elif args.models:
+        changed = list(added_lines(args.base)) if args.base else None
+        problems = model_findings(Path("."), changed_lines=changed)
     else:
         lines = all_lines() if args.all else added_lines(args.base)
         problems = [
@@ -349,11 +673,19 @@ def main() -> int:
     for path, lineno, finding in problems:
         print(f"::error file={path},line={lineno}::{finding}")
     if problems:
-        print(
-            f"\n{len(problems)} finding(s). If a new host, address or MCP package is intended, add it to the "
-            f"allowlist in {SELF} in the same PR so a code owner reviews it.",
-            file=sys.stderr,
-        )
+        if args.models:
+            print(
+                f"\n{len(problems)} finding(s). Replace retired model IDs with traits (e.g. `default`) "
+                f"or live IDs from GET /models, and refresh skills/venice-text-routing/scripts/refresh_routing.py "
+                f"if the snapshot drifted.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"\n{len(problems)} finding(s). If a new host, address or MCP package is intended, add it to the "
+                f"allowlist in {SELF} in the same PR so a code owner reviews it.",
+                file=sys.stderr,
+            )
         return 1
     print("Skill integrity check passed.")
     return 0
