@@ -77,7 +77,7 @@ The MCP tools return the video inline. To save it to disk, poll from a shell wit
 result=$(curl -sS https://api.venice.ai/api/v1/video/retrieve \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"wan-2.6-text-to-video","queue_id":"<queue_id>","delete_media_on_completion":true}' \
+  -d '{"model":"wan-3-0-prime-text-to-video","queue_id":"<queue_id>","delete_media_on_completion":true}' \
   --output clip.mp4 -w '%{http_code} %{content_type}')
 
 case "$result" in

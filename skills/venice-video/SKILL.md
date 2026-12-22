@@ -45,7 +45,7 @@ The request schema is **strict per model**: a field the model does not support i
 curl https://api.venice.ai/api/v1/video/quote \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-2.6-text-to-video",
+    "model": "wan-3-0-prime-text-to-video",
     "duration": "5s",
     "aspect_ratio": "16:9",
     "resolution": "720p",
@@ -53,7 +53,7 @@ curl https://api.venice.ai/api/v1/video/quote \
   }'
 ```
 
-Response: `{"quote": 0.55}` (USD).
+Response: `{"quote": 0.64}` (USD).
 
 - Required: `model`, and `duration` for models with fixed durations.
 - `resolution` and `aspect_ratio` fall back to the model default when omitted.
@@ -69,7 +69,7 @@ curl https://api.venice.ai/api/v1/video/queue \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-2.6-text-to-video",
+    "model": "wan-3-0-prime-text-to-video",
     "prompt": "Commerce being conducted in the city of Venice, Italy.",
     "negative_prompt": "low resolution, worst quality, defects",
     "duration": "5s",
@@ -90,7 +90,7 @@ Response: `{ "model": "...", "queue_id": "uuid" }`, plus `download_url` for VPS-
 curl https://api.venice.ai/api/v1/video/retrieve \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"wan-2.6-text-to-video","queue_id":"...","delete_media_on_completion":false}' \
+  -d '{"model":"wan-3-0-prime-text-to-video","queue_id":"...","delete_media_on_completion":false}' \
   --output out.mp4
 ```
 
@@ -171,7 +171,7 @@ Over-limit arrays are `400`. When a model lists `constraints.reference_image_min
 
 ```json
 {
-  "model": "wan-2.6-text-to-video",
+  "model": "wan-3-0-prime-text-to-video",
   "prompt": "A golden retriever chasing a frisbee in slow motion at sunset.",
   "duration": "10s",
   "aspect_ratio": "16:9",

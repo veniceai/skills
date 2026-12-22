@@ -201,7 +201,7 @@ curl https://api.venice.ai/api/v1/api_keys/rate_limits \
     "nextEpochBegins": "2026-04-21T00:00:00.000Z",
     "rateLimits": [
       {
-        "apiModelId": "zai-org-glm-5-2",
+        "apiModelId": "z-ai-glm-5-3",
         "rateLimits": [
           { "type": "RPM", "amount": 100 },
           { "type": "TPM", "amount": 2000000 }
@@ -226,7 +226,7 @@ Requires an **ADMIN** key. Returns the account's last 50 rate-limit breaches, ne
 {
   "object": "list",
   "data": [
-    { "apiKeyId": "e28e82dc-...", "modelId": "zai-org-glm-5-2", "rateLimitType": "RPM",
+    { "apiKeyId": "e28e82dc-...", "modelId": "z-ai-glm-5-3", "rateLimitType": "RPM",
       "rateLimitTier": "paid", "timestamp": "2026-04-20T12:34:56.000Z" }
   ]
 }

@@ -185,7 +185,7 @@ curl "https://api.venice.ai/api/v1/models/compatibility_mapping?type=text"
   "object": "list",
   "type": "text",
   "data": {
-    "gpt-4o": "openai-gpt-4o-2024-11-20",
+    "claude-3-5-haiku-latest": "claude-haiku-5-5",
     "gpt-4.1": "qwen3-235b-a22b-instruct-2507",
     "claude-3-5-sonnet-20241022": "claude-sonnet-5-5",
     "qwen3-235b": "qwen3-235b-a22b-instruct-2507"

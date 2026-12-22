@@ -108,7 +108,7 @@ Content parts: `input_text`, `output_text` (to replay assistant output), and `in
   "id": "resp_chatcmpl-abc123",
   "object": "response",
   "created_at": 1735689600,
-  "model": "zai-org-glm-5-2",
+  "model": "z-ai-glm-5-3",
   "status": "completed",
   "output": [
     {"type": "reasoning", "id": "rs_1", "summary": ["I considered Rayleigh scattering..."]},
