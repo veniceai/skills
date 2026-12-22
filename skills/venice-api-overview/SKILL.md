@@ -149,7 +149,7 @@ Schema validation failures (`400`) add a `details` tree and an `issues` array:
 { "error": "Invalid request parameters", "details": { "_errors": [], "type": { "_errors": ["Invalid enum value…"] } }, "issues": [ … ] }
 ```
 
-Exceptions worth knowing: context-length overflows on chat return an OpenAI-style object (`{ "error": { "message", "type": "invalid_request_error", "param": "messages", "code": "context_length_exceeded" } }`), upstream provider rejections return the provider's message (plus `request_id` on routes that track one, such as chat), and `402` on x402 returns structured top-up data. A `POST` whose `Content-Type` is neither `application/json` nor `multipart/form-data` gets `400` `"'Content-Type' must be 'application/json'"` before auth runs. See [`venice-errors`](../venice-errors/SKILL.md) for the full table and retry strategy.
+Exceptions worth knowing: context-length overflows on chat return an OpenAI-style object (`{ "error": { "message", "type": "invalid_request_error", "param": "messages", "code": "context_length_exceeded" } }`), upstream provider rejections return the provider's message (plus `request_id` on routes that track one, such as chat), `StandardError` / `DetailedError` may also carry `venice_request_id` and `inference_request_id`, and `402` on x402 returns structured top-up data. A `POST` whose `Content-Type` is neither `application/json` nor `multipart/form-data` gets `400` `"'Content-Type' must be 'application/json'"` before auth runs. See [`venice-errors`](../venice-errors/SKILL.md) for the full table and retry strategy.
 
 ## OpenAI compatibility - what works and what doesn't
 
