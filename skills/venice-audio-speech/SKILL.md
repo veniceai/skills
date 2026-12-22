@@ -72,7 +72,7 @@ Every id below is in the live `GET /models?type=tts` list. Prices are `model_spe
 | `tts-orpheus` | `tara` | wav | private | `temperature`. |
 | `tts-elevenlabs-turbo-v2-5` | `Rachel` | mp3 | anonymized | Accepts raw ElevenLabs Voice IDs as `voice`. |
 | `tts-minimax-speech-02-hd` | `WiseWoman` | mp3, pcm, flac | anonymized | `language`. Cloning with this model is **not available** to regular keys (see below). |
-| `tts-gemini-3-1-flash` | `Kore` | mp3, opus, wav | anonymized | `prompt`, `temperature`, locale `language`. |
+| `tts-gemini-3-8-flash` | `Kore` | wav | anonymized | `prompt`, `temperature`, locale `language`. |
 | `tts-gradium-v1` | `Emma` | wav, pcm, opus | anonymized | The voice picks the language; no `language` param. |
 
 Always inspect `GET /models?type=tts` before calling: `model_spec.voices` (authoritative voice list), `supported_formats`, `default_format`, `supports_custom_voice_id`, `privacy`, `pricing`, and — on cloning models — `voice_cloning`. Per-model parameter support (`prompt` / `temperature` / `top_p` / `language`) is **not** exposed on `/models`; use the table above.
@@ -178,7 +178,7 @@ await fs.writeFile('hello.mp3', Buffer.from(await mp3.arrayBuffer()))
 }
 ```
 
-`tts-gemini-3-1-flash` also takes `prompt` (style instructions) and `temperature`, but not `top_p`. For other families, delivery comes from the **voice choice itself** (e.g. Inworld `Hades` vs `Pixie`); `prompt` / `temperature` / `top_p` are silently ignored.
+`tts-gemini-3-8-flash` also takes `prompt` (style instructions) and `temperature`, but not `top_p`. For other families, delivery comes from the **voice choice itself** (e.g. Inworld `Hades` vs `Pixie`); `prompt` / `temperature` / `top_p` are silently ignored.
 
 ## Errors
 
@@ -201,7 +201,7 @@ See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strat
 
 - Always send `model` — the documented default never applies.
 - `input` hard cap is 4096 chars. For long content, split on sentence boundaries and concatenate audio client-side.
-- Don't assume `mp3`: Inworld, Chatterbox, Orpheus and Gradium default to `wav`, and any `response_format` outside a model's `supported_formats` returns `400`. Omit `response_format` or check `/models` first.
+- Don't assume `mp3`: Inworld, Chatterbox, Orpheus, Gemini Flash and Gradium default to `wav`, and any `response_format` outside a model's `supported_formats` returns `400`. Omit `response_format` or check `/models` first.
 - `speed` is only applied by Kokoro (unclamped), xAI, ElevenLabs Turbo and MiniMax (clamped). Keep `0.8–1.3` for natural narration.
 - `streaming` is a Venice-specific field that isn't in the OpenAI SDK's types; pass it as an extra body field, or call the REST endpoint directly and consume the body.
 - Voice names are case-sensitive (`eve` ≠ `Eve`, `af_sky` ≠ `AF_SKY`). Note `leo` (xAI/Orpheus) vs `Leo` (Gradium, French).
