@@ -188,6 +188,8 @@ def findings_for(line: str) -> list[str]:
     found = url_findings(line)
     if len(line.splitlines()) > 1:
         found.append("hidden line break (such as a carriage return) inside a line")
+    if "\0" in line:
+        found.append("NUL byte (binary or UTF-16 content)")
     for key in EVM_KEY.findall(line):
         found.append(f"possible private key: {key[:10]}…")
     for key in BASE58_SECRET.findall(line):
@@ -611,7 +613,9 @@ def parse_added_lines(diff: str):
         if raw.startswith("diff --git "):
             path, in_header = None, True
         elif in_header and raw.startswith("+++ "):
-            path = raw[6:] if raw.startswith("+++ b/") else None
+            # Git quotes a name with special characters and adds a tab after one with spaces.
+            name = raw[4:].rstrip("\t").strip('"')
+            path = name[2:] if name.startswith("b/") else None
         elif HUNK_HEADER.match(raw):
             in_header = False
             lineno = int(HUNK_HEADER.match(raw).group(1))
@@ -621,10 +625,11 @@ def parse_added_lines(diff: str):
 
 
 def added_lines(base: str):
+    # --text shows every change, even in files that Git or a PR's .gitattributes treats as binary.
     diff = subprocess.run(
-        ["git", "diff", "--unified=0", "--no-color", f"{base}...HEAD", "--", *SCANNED_PATHS],
+        ["git", "-c", "core.quotePath=false", "diff", "--text", "--unified=0", "--no-color", f"{base}...HEAD", "--", *SCANNED_PATHS],
         check=True, capture_output=True,
-    ).stdout.decode("utf-8")  # text=True would turn \r into \n
+    ).stdout.decode("utf-8", errors="replace")  # text=True would turn \r into \n
     yield from parse_added_lines(diff)
 
 
