@@ -204,7 +204,7 @@ POST /x402/top-up                # with PAYMENT-SIGNATURE header → credits lan
 | Agents with an on-chain budget, no account | x402 |
 | End-user wallets authing directly (browser extension, mobile wallet) | x402 |
 
-Wallet holders can also mint a regular API key without the web UI: `GET /api_keys/generate_web3_key` returns a token, the wallet (which must hold staked VVV) signs it, and `POST /api_keys/generate_web3_key` returns the key. See [`venice-api-keys`](../venice-api-keys/SKILL.md).
+Wallet holders can also mint a regular API key without the web UI: `GET /api_keys/generate_web3_key?address=<wallet>` returns a `token` plus a readable `message`; the wallet (which must hold staked VVV) `personal_sign`s the **message**, and `POST /api_keys/generate_web3_key` returns the key. Optional `apiKeyType=ADMIN` on GET (requires `address`) mints an ADMIN key when POST sends the same type. Legacy tokens requested without `address` (sign the token itself) stop being accepted on 2026-12-26. See [`venice-api-keys`](../venice-api-keys/SKILL.md).
 
 ## Common auth errors
 
