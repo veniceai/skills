@@ -17,7 +17,7 @@ Primary use case: a **local agent** receives a prompt, decides whether the local
 
 In the snapshot, each model's `privacy` label is `e2ee` when `supportsE2EE` is true, `tee` when only `supportsTeeAttestation` is true, and otherwise the model's own `private` / `anonymized` value (every TEE/E2EE model is `private` in `/models`, so treat `tee` and `e2ee` as private too); `tier` is bucketed by **input** price only; `beta_access` mirrors `model_spec.beta` (only listed to beta-access keys, so it is always `false` in the shipped keyless snapshot) and `beta_status` mirrors `model_spec.betaModel` (callable, but may change or disappear).
 
-Per model the snapshot carries only: the 13 capability flags shown in the matrix, `max_images`, `available_context_tokens`, `max_completion_tokens`, input/output price per 1M, `beta_access`, `beta_status`, `offline`, `region_restrictions` and `deprecation_date`. Filters that need anything else (`uncensored`, `supportsLogProbs`, `reasoningEffortOptions`, `maxVideos`, `cache_input` / `extended` pricing, `replacementModelId`) have to read `GET /models?type=text`.
+Per model the snapshot carries only: the 13 capability flags shown in the matrix, `max_images`, `available_context_tokens`, `max_completion_tokens`, input/output price per 1M, `beta_access`, `beta_status`, `offline` and `region_restrictions`. Models with a scheduled retirement (`model_spec.deprecation`) are left out. Filters that need anything else (`uncensored`, `supportsLogProbs`, `reasoningEffortOptions`, `maxVideos`, `cache_input` / `extended` pricing, `replacementModelId`) have to read `GET /models?type=text`.
 
 ## When to load this skill
 
@@ -167,7 +167,8 @@ Walk top-down. Stop at the first rule that applies.
      models that may change or disappear; don't drop them, prefer non-beta when tied.
    - Drop model_spec.offline === true.
    - Drop candidates whose model_spec.regionRestrictions lists the caller's country (403 otherwise).
-   - Prefer models without model_spec.deprecation.
+   - Drop models with model_spec.deprecation (already left out of the snapshot);
+     use their replacementModelId instead.
 ```
 
 ## Trait shortcuts
