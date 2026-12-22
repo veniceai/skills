@@ -30,7 +30,7 @@ Ask for: what happens in the shot, how long, where it will be shown (which sets 
 
 Call `venice_list_models` with `type: "video"`. Text-to-video and image-to-video are separate model ids (for example `...-text-to-video` and `...-image-to-video`). Then call `venice_model_details` with `type: "video"` and read:
 
-- `durations`: the exact strings `duration` accepts, such as `"5s"`. It is required.
+- `durations`: the exact strings `duration` accepts, such as `"5s"` or `"60s"` when the model lists them. It is required. The OpenAPI enum includes `60s`; never assume a 30-second cap.
 - `aspect_ratios`: required when the list is non-empty, rejected when it is empty.
 - `resolutions`, and whether `audio` is configurable.
 - the prompt character limit.
@@ -39,7 +39,7 @@ Each model rejects fields it does not support with a `400`, so build the request
 
 ### 3. Quote and confirm
 
-Call `venice_video_quote` with `model` and `duration`. It returns the price in USD and costs nothing. Tell the user the price and get a yes before queuing, especially for long clips, high resolutions or several takes.
+Call `venice_video_quote` with `model` and `duration`. It returns the price in USD and costs nothing. Tell the user the price and get a yes before queuing, especially for long clips, high resolutions or several takes. For R2V jobs, send `reference_video_total_duration` (total reference-clip seconds) and, when quoting two clips or Seedance 2.5 Edit, `input_duration` (longest clip / edited length in seconds) so the quote is not overestimated. The MCP quote tool may not forward those fields — use `POST /video/quote` when they matter.
 
 The MCP quote tool prices by model and duration. If resolution or audio changes the price for that model, quote through `POST /api/v1/video/quote` with those fields too.
 
