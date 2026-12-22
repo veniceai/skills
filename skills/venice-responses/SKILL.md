@@ -26,7 +26,7 @@ Otherwise use [`venice-chat`](../venice-chat/SKILL.md) — it has structured out
 | **Text + image input only** | `input_text` / `input_image` (and `text` / `image_url` parts). No audio, video, or file parts. |
 | **No structured output** | `text.format` / `response_format` are dropped. Use `/chat/completions`. |
 | **Subset of `venice_parameters`** | `character_slug`, `enable_e2ee`, `enable_web_search`, `enable_web_scraping`, `enable_web_citations`, `include_venice_system_prompt`, `include_search_results_in_stream`. Other keys (`strip_thinking_response`, `disable_thinking`, `enable_x_search`, `return_search_results_as_documents`) are silently dropped. |
-| **No model feature suffixes** | `model: "zai-org-glm-5-1:enable_web_search=on"` resolves the model but ignores the suffix. |
+| **No model feature suffixes** | `model: "default:enable_web_search=on"` resolves the model but ignores the suffix. |
 | **Few generation controls** | Only `temperature`, `top_p`, `max_output_tokens`. |
 
 ## Authentication
@@ -35,12 +35,14 @@ Same as the rest of the API — `Authorization: Bearer <key>` or `SIGN-IN-WITH-X
 
 ## Minimal request
 
+Pass a trait such as `default` or pick a concrete model ID from `GET /models?type=text`:
+
 ```bash
 curl https://api.venice.ai/api/v1/responses \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "zai-org-glm-5-1",
+    "model": "default",
     "input": "Explain why the sky is blue in one paragraph."
   }'
 ```
@@ -51,7 +53,7 @@ OpenAI SDK (Python):
 import os
 from openai import OpenAI
 client = OpenAI(api_key=os.environ["VENICE_API_KEY"], base_url="https://api.venice.ai/api/v1")
-resp = client.responses.create(model="zai-org-glm-5-1", input="Explain why the sky is blue.")
+resp = client.responses.create(model="default", input="Explain why the sky is blue.")
 print(resp.output_text)
 ```
 
@@ -106,7 +108,7 @@ Content parts: `input_text`, `output_text` (to replay assistant output), and `in
   "id": "resp_chatcmpl-abc123",
   "object": "response",
   "created_at": 1735689600,
-  "model": "zai-org-glm-5-1",
+  "model": "z-ai-glm-5-3",
   "status": "completed",
   "output": [
     {"type": "reasoning", "id": "rs_1", "summary": ["I considered Rayleigh scattering..."]},

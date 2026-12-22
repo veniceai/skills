@@ -45,7 +45,7 @@ The request schema is **strict per model**: a field the model does not support i
 curl https://api.venice.ai/api/v1/video/quote \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-2.6-text-to-video",
+    "model": "wan-3-0-prime-text-to-video",
     "duration": "5s",
     "aspect_ratio": "16:9",
     "resolution": "720p",
@@ -53,7 +53,7 @@ curl https://api.venice.ai/api/v1/video/quote \
   }'
 ```
 
-Response: `{"quote": 0.55}` (USD).
+Response: `{"quote": 0.64}` (USD).
 
 - Required: `model`, and `duration` for models with fixed durations.
 - `resolution` and `aspect_ratio` fall back to the model default when omitted.
@@ -69,7 +69,7 @@ curl https://api.venice.ai/api/v1/video/queue \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-2.6-text-to-video",
+    "model": "wan-3-0-prime-text-to-video",
     "prompt": "Commerce being conducted in the city of Venice, Italy.",
     "negative_prompt": "low resolution, worst quality, defects",
     "duration": "5s",
@@ -90,7 +90,7 @@ Response: `{ "model": "...", "queue_id": "uuid" }`, plus `download_url` for VPS-
 curl https://api.venice.ai/api/v1/video/retrieve \
   -H "Authorization: Bearer $VENICE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"wan-2.6-text-to-video","queue_id":"...","delete_media_on_completion":false}' \
+  -d '{"model":"wan-3-0-prime-text-to-video","queue_id":"...","delete_media_on_completion":false}' \
   --output out.mp4
 ```
 
@@ -155,7 +155,6 @@ The limits differ per model. Current caps for common R2V families (as of 2026-09
 |---|---|---|---|
 | `seedance-2-0-*-reference-to-video-basic` (incl. fast / mini) | 9 | 3 (2–15 s, ≤ 50 MB / 15 s) | 3 (2–15 s, ≤ 15 MB / 15 s) |
 | `seedance-2-5-reference-to-video-basic` | 30 | 10 (2–30 s, ≤ 50 MB / 30 s) | 10 (2–30 s, ≤ 15 MB / 30 s) |
-| `seedance-2-5-us-reference-to-video-private` | 30 | 10 (2–30 s, ≤ 200 MB / 30 s) | 10 (2–30 s, ≤ 15 MB / 30 s) |
 | `wan-3-0-*reference-to-video` | 10 | 5 (1–15 s, ≤ 100 MB / 15 s) | 5 (1–15 s, ≤ 15 MB / 15 s) |
 | `minimax-h3-reference-to-video`, `minimax-h3-max-reference-to-video` | 9 | 3 (2–15 s, ≤ 50 MB / 15 s) | 3 (2–15 s, ≤ 15 MB / 15 s; `audio_url` counts toward the 3) |
 | `minimax-h3-enhanced-reference-to-video` | 9 | — | 3 (as above) |
@@ -172,7 +171,7 @@ Over-limit arrays are `400`. When a model lists `constraints.reference_image_min
 
 ```json
 {
-  "model": "wan-2.6-text-to-video",
+  "model": "wan-3-0-prime-text-to-video",
   "prompt": "A golden retriever chasing a frisbee in slow motion at sunset.",
   "duration": "10s",
   "aspect_ratio": "16:9",
@@ -321,8 +320,8 @@ See [`venice-errors`](../venice-errors/SKILL.md) for body shapes and retry strat
 - `download_url` is **only** returned for VPS-backed models (the Grok Imagine models) — check for the field, not the id. Handle both paths: binary from `/video/retrieve`, or `GET download_url` after `COMPLETED`. It expires within 24 h — download promptly.
 - Upscale models use `upscale_factor`, never `resolution` (queue rejects `resolution`; quote accepts `1x` / `2x` / `4x` only as a deprecated alias).
 - `GET /models` lists `"Auto"` as the duration for most upscale and video-to-video models, but `/video/queue` rejects the literal `"Auto"` — omit `duration` instead.
-- **Seedance naming**: the listed Seedance ids end in `-basic` (e.g. `seedance-2-0-text-to-video-basic`), plus the separate `seedance-2-5-us-*-private` family. Neither uses `consents` / `needs_consent`, and media showing identifiable people may be rejected upstream. The face-consent flow (`consents.seedance` with `confirmed_terms_and_privacy`, `confirmed_legal_right`, `confirmed_screening_acknowledged` all `true`, resubmitted after a `409`) applies only to unlisted Seedance ids that `/models` does not return.
-- Seedance source-matched values: `aspect_ratio: "adaptive"` / `"auto"` works on the `-basic` Seedance 2.0 / 2.5 R2V models, `duration: "-1"` / `"auto"` only on `seedance-2-5-reference-to-video-basic`. Both require `reference_video_urls` on queue and `reference_video_total_duration` on quote. The `seedance-2-5-us-*-private` models don't support them (`adaptive` is `400`, `auto` is an ordinary ratio option there). Elsewhere `"auto"` is also just an ordinary aspect-ratio option (e.g. Flux 3).
+- **Seedance naming**: the listed Seedance ids end in `-basic` (e.g. `seedance-2-0-text-to-video-basic`). They do not use `consents` / `needs_consent`, and media showing identifiable people may be rejected upstream. The face-consent flow (`consents.seedance` with `confirmed_terms_and_privacy`, `confirmed_legal_right`, `confirmed_screening_acknowledged` all `true`, resubmitted after a `409`) applies only to unlisted Seedance ids that `/models` does not return.
+- Seedance source-matched values: `aspect_ratio: "adaptive"` / `"auto"` works on the `-basic` Seedance 2.0 / 2.5 R2V models, `duration: "-1"` / `"auto"` only on `seedance-2-5-reference-to-video-basic`. Both require `reference_video_urls` on queue and `reference_video_total_duration` on quote. Elsewhere `"auto"` is also just an ordinary aspect-ratio option (e.g. Flux 3).
 - MiniMax H3 and H3 Max reference-to-video models reject `image_url` / `end_image_url` combined with reference media, and count `audio_url` toward the reference-audio cap.
 - `data:` URLs count toward payload size; large base64 videos can trip `413` — prefer hosted URLs.
 - Prices are dynamic (resolution, duration, audio, reference media, promotions) — always quote; don't hard-code.

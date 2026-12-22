@@ -142,7 +142,6 @@ def normalize_model(entry: dict[str, Any]) -> dict[str, Any]:
         "beta_status": bool(spec.get("betaModel")),
         "offline": bool(spec.get("offline")),
         "region_restrictions": spec.get("regionRestrictions") or [],
-        "deprecation_date": (spec.get("deprecation") or {}).get("date"),
     }
 
 
@@ -212,7 +211,7 @@ def render_section(title: str, blurb: str, models: list[dict[str, Any]], empty: 
             + [fmt_cap(m, key) for _, key in CAPABILITY_COLUMNS]
             + [fmt_ctx(m), fmt_price(m)]
         )
-        cells[0] = f"`{m['id']}`" + (f" (deprecated {m['deprecation_date'][:10]})" if m["deprecation_date"] else "")
+        cells[0] = f"`{m['id']}`"
         rows.append("| " + " | ".join(cells) + " |")
     return f"### {title}\n\n{blurb}\n\n" + "\n".join(rows) + "\n"
 
@@ -280,7 +279,7 @@ def write_matrix(models: list[dict[str, Any]], traits: dict[str, str], snapshot_
         "`beta_status` (`model_spec.betaModel`) models are callable but may change or disappear; prefer non-beta when tied.\n"
         "- Drop models with `model_spec.offline === true`.\n"
         "- Drop models whose `model_spec.regionRestrictions` list the caller's country.\n"
-        "- Prefer models without `model_spec.deprecation` (marked `deprecated <date>` above).\n"
+        "- Models with a scheduled retirement (`model_spec.deprecation`) are left out of this matrix. Use their `replacementModelId` instead.\n"
     )
     MATRIX_PATH.write_text(body, encoding="utf-8")
 
@@ -313,11 +312,17 @@ def main() -> int:
         print(f"ERROR: {models_url} returned 0 models — refusing to overwrite snapshot", file=sys.stderr)
         return 2
 
-    models = [normalize_model(m) for m in raw_models if m.get("id")]
+    # Leave out models already scheduled to retire, so the snapshot never routes
+    # to an ID that is about to leave the catalog.
+    models = [
+        normalize_model(m)
+        for m in raw_models
+        if m.get("id") and not (m.get("model_spec") or {}).get("deprecation")
+    ]
     traits_data = traits_payload.get("data") or {}
     traits = {k: str(v) for k, v in traits_data.items() if isinstance(v, str)}
 
-    print(f"Fetched {len(models)} text models, {len(traits)} traits.")
+    print(f"Kept {len(models)} of {len(raw_models)} text models (skipped retiring ones), {len(traits)} traits.")
 
     if args.dry_run:
         json.dump(

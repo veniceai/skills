@@ -159,8 +159,8 @@ curl "https://api.venice.ai/api/v1/models/traits?type=text"
   "object": "list",
   "type": "text",
   "data": {
-    "default": "zai-org-glm-5-2",
-    "function_calling_default": "zai-org-glm-5-2",
+    "default": "deepseek-v4-1-flash-1017-uncensored",
+    "function_calling_default": "deepseek-v4-1-flash-1017-uncensored",
     "default_reasoning": "kimi-k3",
     "default_code": "deepseek-v4-pro-0813",
     "default_vision": "qwen-3-8-27b",
@@ -185,10 +185,10 @@ curl "https://api.venice.ai/api/v1/models/compatibility_mapping?type=text"
   "object": "list",
   "type": "text",
   "data": {
-    "gpt-4o": "llama-3.3-70b",
+    "claude-3-5-haiku-latest": "claude-haiku-5-5",
     "gpt-4.1": "qwen3-235b-a22b-instruct-2507",
-    "claude-3-5-sonnet-20241022": "llama-3.3-70b",
-    "qwen3-235b": "qwen3-235b-a22b-thinking-2507"
+    "claude-3-5-sonnet-20241022": "claude-sonnet-5-5",
+    "qwen3-235b": "qwen3-235b-a22b-instruct-2507"
   }
 }
 ```

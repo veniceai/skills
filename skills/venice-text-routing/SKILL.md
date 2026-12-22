@@ -17,7 +17,7 @@ Primary use case: a **local agent** receives a prompt, decides whether the local
 
 In the snapshot, each model's `privacy` label is `e2ee` when `supportsE2EE` is true, `tee` when only `supportsTeeAttestation` is true, and otherwise the model's own `private` / `anonymized` value (every TEE/E2EE model is `private` in `/models`, so treat `tee` and `e2ee` as private too); `tier` is bucketed by **input** price only; `beta_access` mirrors `model_spec.beta` (only listed to beta-access keys, so it is always `false` in the shipped keyless snapshot) and `beta_status` mirrors `model_spec.betaModel` (callable, but may change or disappear).
 
-Per model the snapshot carries only: the 13 capability flags shown in the matrix, `max_images`, `available_context_tokens`, `max_completion_tokens`, input/output price per 1M, `beta_access`, `beta_status`, `offline`, `region_restrictions` and `deprecation_date`. Filters that need anything else (`uncensored`, `supportsLogProbs`, `reasoningEffortOptions`, `maxVideos`, `cache_input` / `extended` pricing, `replacementModelId`) have to read `GET /models?type=text`.
+Per model the snapshot carries only: the 13 capability flags shown in the matrix, `max_images`, `available_context_tokens`, `max_completion_tokens`, input/output price per 1M, `beta_access`, `beta_status`, `offline` and `region_restrictions`. Models with a scheduled retirement (`model_spec.deprecation`) are left out. Filters that need anything else (`uncensored`, `supportsLogProbs`, `reasoningEffortOptions`, `maxVideos`, `cache_input` / `extended` pricing, `replacementModelId`) have to read `GET /models?type=text`.
 
 ## When to load this skill
 
@@ -41,7 +41,7 @@ Pick the *least restrictive* tier that satisfies the request — restricting tie
 | **TEE** | `capabilities.supportsTeeAttestation: true` | Runs inside a hardware Trusted Execution Environment with remote attestation (`GET /api/v1/tee/attestation`) | Regulated data, verifiable/signed inference. |
 | **E2EE** | `capabilities.supportsE2EE: true` | TEE + client-side encryption (ECDH secp256k1 → HKDF-SHA256 → AES-256-GCM); Venice relays ciphertext only | Strongest. Healthcare, legal, secrets. Requires the E2EE flow in [`venice-chat`](../venice-chat/SKILL.md#e2ee-end-to-end-encryption). |
 
-Today every listed TEE model is also E2EE-capable and uses an `e2ee-*` ID (e.g. `e2ee-glm-5-3-p`, `e2ee-kimi-k3-p`, `e2ee-qwen3-8-27b`). **TEE and E2EE use the same model ID**: send E2EE headers for E2EE, omit them (or set `venice_parameters.enable_e2ee: false`) for TEE-only. Legacy `tee-*` IDs are unlisted aliases of `e2ee-*` models — don't route on the prefix; use the capability flags.
+Today every listed TEE model is also E2EE-capable and uses an `e2ee-*` ID (e.g. `e2ee-glm-5-3-p`, `e2ee-kimi-k3-1-pro-p`, `e2ee-qwen3-8-27b`). **TEE and E2EE use the same model ID**: send E2EE headers for E2EE, omit them (or set `venice_parameters.enable_e2ee: false`) for TEE-only. Legacy `tee-*` IDs are unlisted aliases of `e2ee-*` models — don't route on the prefix; use the capability flags.
 
 E2EE trade-offs: on E2EE requests Venice injects no web search, scraping, character, or Venice system prompt, and `file` parts return `400`; the E2EE guide also requires `stream: true` and lists function calling as unsupported (`supportsFunctionCalling` describes the model, not E2EE mode). Several E2EE models also have small limits (e.g. `e2ee-qwen-2-5-7b-p`: 32K context, 4,096 output tokens). E2EE is **not** supported on `/responses`; TEE-only is (with `enable_e2ee: false`).
 
@@ -167,17 +167,18 @@ Walk top-down. Stop at the first rule that applies.
      models that may change or disappear; don't drop them, prefer non-beta when tied.
    - Drop model_spec.offline === true.
    - Drop candidates whose model_spec.regionRestrictions lists the caller's country (403 otherwise).
-   - Prefer models without model_spec.deprecation.
+   - Drop models with model_spec.deprecation (already left out of the snapshot);
+     use their replacementModelId instead.
 ```
 
 ## Trait shortcuts
 
 When the prompt maps cleanly to a named trait, skip the matrix and resolve the trait from the snapshot's `traits` block (sourced from `GET /models/traits?type=text`). Trait names also work directly as the `model` value in a request.
 
-| Trait | Use for | Resolves to (2026-10-02) |
+| Trait | Use for | Resolves to (2026-12-16) |
 |---|---|---|
-| `default` | Generic chat / catch-all. | `zai-org-glm-5-2` |
-| `function_calling_default` | Agent loops, tool use. | `zai-org-glm-5-2` |
+| `default` | Generic chat / catch-all. | `deepseek-v4-1-flash-1017-uncensored` |
+| `function_calling_default` | Agent loops, tool use. | `deepseek-v4-1-flash-1017-uncensored` |
 | `default_reasoning` | "Think step by step" without specifying a model. | `kimi-k3` |
 | `default_code` | Code generation / refactor / review. | `deepseek-v4-pro-0813` |
 | `default_vision` | Vision input, no other special needs. | `qwen-3-8-27b` |

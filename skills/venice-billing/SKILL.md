@@ -97,7 +97,7 @@ stay stable while new usage is recorded; no result totals are reported.
   "data": [
     {
       "timestamp": "2026-06-15T19:05:10.504Z",
-      "sku": "zai-org-glm-5-1-llm-output-mtoken",
+      "sku": "z-ai-glm-5-3-llm-output-mtoken",
       "units": 0.000227,
       "pricePerUnitUsd": 2.8,
       "amount": -0.06356,
