@@ -1,5 +1,5 @@
 {
-  "snapshot_date": "2026-12-16T01:38:29Z",
+  "snapshot_date": "2026-12-22T17:07:09Z",
   "source": {
     "models": "GET https://api.venice.ai/api/v1/models?type=text",
     "traits": "GET https://api.venice.ai/api/v1/models/traits?type=text"
@@ -535,6 +535,38 @@
       "deprecation_date": null
     },
     {
+      "id": "claude-opus-5-6",
+      "tier": "L",
+      "privacy": "anonymized",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 128000,
+      "pricing_per_1m": {
+        "input_usd": 4,
+        "output_usd": 20
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "gemini-4-argon",
       "tier": "L",
       "privacy": "anonymized",
@@ -887,38 +919,6 @@
       "deprecation_date": null
     },
     {
-      "id": "abliteration-abliterated-model-large-flash",
-      "tier": "M",
-      "privacy": "private",
-      "capabilities": {
-        "supportsVision": true,
-        "supportsMultipleImages": true,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": true,
-        "supportsReasoningEffort": false,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": true,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": true,
-        "supportsTeeAttestation": false,
-        "supportsE2EE": false
-      },
-      "max_images": 10,
-      "available_context_tokens": 1000000,
-      "max_completion_tokens": 131072,
-      "pricing_per_1m": {
-        "input_usd": 1.25,
-        "output_usd": 2.5
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
       "id": "abliteration-abliterated-model-large-v2",
       "tier": "M",
       "privacy": "private",
@@ -941,8 +941,8 @@
       "available_context_tokens": 1000000,
       "max_completion_tokens": 32768,
       "pricing_per_1m": {
-        "input_usd": 3,
-        "output_usd": 5
+        "input_usd": 1.5,
+        "output_usd": 2.5
       },
       "beta_access": false,
       "beta_status": false,
@@ -973,8 +973,8 @@
       "available_context_tokens": 128000,
       "max_completion_tokens": 32768,
       "pricing_per_1m": {
-        "input_usd": 3.75,
-        "output_usd": 7.5
+        "input_usd": 1.875,
+        "output_usd": 3.75
       },
       "beta_access": false,
       "beta_status": false,
@@ -1005,8 +1005,8 @@
       "available_context_tokens": 262144,
       "max_completion_tokens": 32768,
       "pricing_per_1m": {
-        "input_usd": 3.75,
-        "output_usd": 7.5
+        "input_usd": 1.875,
+        "output_usd": 3.75
       },
       "beta_access": false,
       "beta_status": false,
@@ -1024,7 +1024,7 @@
         "supportsAudioInput": false,
         "supportsVideoInput": false,
         "supportsReasoning": true,
-        "supportsReasoningEffort": true,
+        "supportsReasoningEffort": false,
         "supportsFunctionCalling": true,
         "optimizedForCode": true,
         "supportsWebSearch": true,
@@ -1143,6 +1143,38 @@
       "deprecation_date": null
     },
     {
+      "id": "claude-sonnet-5-6",
+      "tier": "M",
+      "privacy": "anonymized",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 128000,
+      "pricing_per_1m": {
+        "input_usd": 2,
+        "output_usd": 10
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "deepseek-v4-1-flash-1017-ultrafast",
       "tier": "M",
       "privacy": "private",
@@ -1204,7 +1236,7 @@
       "beta_status": false,
       "offline": false,
       "region_restrictions": [],
-      "deprecation_date": null
+      "deprecation_date": "2026-12-28T00:00:00.000Z"
     },
     {
       "id": "deepseek-v4-pro-0813",
@@ -1423,6 +1455,38 @@
       "pricing_per_1m": {
         "input_usd": 3.75,
         "output_usd": 18.75
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "gemini-helium",
+      "tier": "M",
+      "privacy": "anonymized",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": false,
+        "supportsAudioInput": true,
+        "supportsVideoInput": true,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": false,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": null,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 65536,
+      "pricing_per_1m": {
+        "input_usd": 1.875,
+        "output_usd": 9.375
       },
       "beta_access": false,
       "beta_status": false,
@@ -2327,38 +2391,6 @@
       "deprecation_date": null
     },
     {
-      "id": "z-ai-glm-5-turbo",
-      "tier": "M",
-      "privacy": "anonymized",
-      "capabilities": {
-        "supportsVision": false,
-        "supportsMultipleImages": false,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": true,
-        "supportsReasoningEffort": true,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": true,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": true,
-        "supportsTeeAttestation": false,
-        "supportsE2EE": false
-      },
-      "max_images": null,
-      "available_context_tokens": 200000,
-      "max_completion_tokens": 32768,
-      "pricing_per_1m": {
-        "input_usd": 1.2,
-        "output_usd": 4
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
       "id": "z-ai-glm-5v-turbo",
       "tier": "M",
       "privacy": "anonymized",
@@ -2423,6 +2455,70 @@
       "deprecation_date": null
     },
     {
+      "id": "abliteration-abliterated-model-large-flash",
+      "tier": "S",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": false,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.625,
+        "output_usd": 1.25
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "abliteration-abliterated-model-large-flash-v2",
+      "tier": "S",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": false,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.625,
+        "output_usd": 1.25
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "aion-labs-aion-3-0-mini",
       "tier": "S",
       "privacy": "anonymized",
@@ -2445,8 +2541,8 @@
       "available_context_tokens": 128000,
       "max_completion_tokens": 32768,
       "pricing_per_1m": {
-        "input_usd": 0.875,
-        "output_usd": 1.75
+        "input_usd": 0.4375,
+        "output_usd": 0.875
       },
       "beta_access": false,
       "beta_status": false,
@@ -2477,8 +2573,8 @@
       "available_context_tokens": 262144,
       "max_completion_tokens": 32768,
       "pricing_per_1m": {
-        "input_usd": 0.875,
-        "output_usd": 1.75
+        "input_usd": 0.4375,
+        "output_usd": 0.875
       },
       "beta_access": false,
       "beta_status": false,
@@ -2583,70 +2679,6 @@
       "deprecation_date": "2026-12-29T00:00:00.000Z"
     },
     {
-      "id": "deepseek-v4-1-flash-1017-uncensored",
-      "tier": "S",
-      "privacy": "private",
-      "capabilities": {
-        "supportsVision": true,
-        "supportsMultipleImages": true,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": true,
-        "supportsReasoningEffort": true,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": true,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": true,
-        "supportsTeeAttestation": false,
-        "supportsE2EE": false
-      },
-      "max_images": 10,
-      "available_context_tokens": 1000000,
-      "max_completion_tokens": 131072,
-      "pricing_per_1m": {
-        "input_usd": 0.33,
-        "output_usd": 1.32
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
-      "id": "deepseek-v4-1-flash-uncensored",
-      "tier": "S",
-      "privacy": "private",
-      "capabilities": {
-        "supportsVision": true,
-        "supportsMultipleImages": true,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": true,
-        "supportsReasoningEffort": true,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": true,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": true,
-        "supportsTeeAttestation": false,
-        "supportsE2EE": false
-      },
-      "max_images": 10,
-      "available_context_tokens": 1000000,
-      "max_completion_tokens": 131072,
-      "pricing_per_1m": {
-        "input_usd": 0.33,
-        "output_usd": 1.32
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
       "id": "deepseek-v4-flash-0731-fast",
       "tier": "S",
       "privacy": "private",
@@ -2676,7 +2708,7 @@
       "beta_status": false,
       "offline": false,
       "region_restrictions": [],
-      "deprecation_date": null
+      "deprecation_date": "2026-12-28T00:00:00.000Z"
     },
     {
       "id": "e2ee-deepseek-v4-1-flash-1017",
@@ -2703,38 +2735,6 @@
       "pricing_per_1m": {
         "input_usd": 0.3,
         "output_usd": 1.2
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
-      "id": "e2ee-deepseek-v4-1-flash-1017-abliterated",
-      "tier": "S",
-      "privacy": "e2ee",
-      "capabilities": {
-        "supportsVision": false,
-        "supportsMultipleImages": false,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": true,
-        "supportsReasoningEffort": false,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": true,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": false,
-        "supportsTeeAttestation": true,
-        "supportsE2EE": true
-      },
-      "max_images": null,
-      "available_context_tokens": 1000000,
-      "max_completion_tokens": 131072,
-      "pricing_per_1m": {
-        "input_usd": 0.375,
-        "output_usd": 1.5
       },
       "beta_access": false,
       "beta_status": false,
@@ -3063,6 +3063,38 @@
       "deprecation_date": null
     },
     {
+      "id": "muse-glimmer-1-5",
+      "tier": "S",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": true,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1048576,
+      "max_completion_tokens": 65536,
+      "pricing_per_1m": {
+        "input_usd": 0.3,
+        "output_usd": 1.2
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "nvidia-nemotron-3-5-super-vl-120b-a12b",
       "tier": "S",
       "privacy": "private",
@@ -3245,8 +3277,8 @@
       "available_context_tokens": 1000000,
       "max_completion_tokens": 65536,
       "pricing_per_1m": {
-        "input_usd": 0.625,
-        "output_usd": 3.75
+        "input_usd": 0.3125,
+        "output_usd": 1.875
       },
       "beta_access": false,
       "beta_status": false,
@@ -3309,8 +3341,8 @@
       "available_context_tokens": 262144,
       "max_completion_tokens": 65536,
       "pricing_per_1m": {
-        "input_usd": 0.45,
-        "output_usd": 3.2
+        "input_usd": 0.225,
+        "output_usd": 1.6
       },
       "beta_access": false,
       "beta_status": true,
@@ -3511,38 +3543,6 @@
       "deprecation_date": null
     },
     {
-      "id": "venice-uncensored-1-2",
-      "tier": "S",
-      "privacy": "private",
-      "capabilities": {
-        "supportsVision": true,
-        "supportsMultipleImages": true,
-        "supportsAudioInput": false,
-        "supportsVideoInput": false,
-        "supportsReasoning": false,
-        "supportsReasoningEffort": false,
-        "supportsFunctionCalling": true,
-        "optimizedForCode": false,
-        "supportsWebSearch": true,
-        "supportsXSearch": false,
-        "supportsResponseSchema": true,
-        "supportsTeeAttestation": false,
-        "supportsE2EE": false
-      },
-      "max_images": 10,
-      "available_context_tokens": 128000,
-      "max_completion_tokens": 8192,
-      "pricing_per_1m": {
-        "input_usd": 0.2,
-        "output_usd": 0.9
-      },
-      "beta_access": false,
-      "beta_status": false,
-      "offline": false,
-      "region_restrictions": [],
-      "deprecation_date": null
-    },
-    {
       "id": "venice-uncensored-role-play",
       "tier": "S",
       "privacy": "private",
@@ -3565,8 +3565,8 @@
       "available_context_tokens": 128000,
       "max_completion_tokens": 4096,
       "pricing_per_1m": {
-        "input_usd": 0.5,
-        "output_usd": 2
+        "input_usd": 0.25,
+        "output_usd": 1
       },
       "beta_access": false,
       "beta_status": false,
@@ -3671,6 +3671,38 @@
       "deprecation_date": null
     },
     {
+      "id": "deepseek-v4-1-flash-1017-uncensored",
+      "tier": "XS",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.165,
+        "output_usd": 0.66
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "deepseek-v4-1-flash-1214",
       "tier": "XS",
       "privacy": "private",
@@ -3695,6 +3727,70 @@
       "pricing_per_1m": {
         "input_usd": 0.15,
         "output_usd": 0.6
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "deepseek-v4-1-flash-1214-unrestricted",
+      "tier": "XS",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.075,
+        "output_usd": 0.3
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "deepseek-v4-1-flash-uncensored",
+      "tier": "XS",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.165,
+        "output_usd": 0.66
       },
       "beta_access": false,
       "beta_status": false,
@@ -3767,6 +3863,38 @@
       "deprecation_date": "2026-12-23T00:00:00.000Z"
     },
     {
+      "id": "e2ee-deepseek-v4-1-flash-1017-abliterated",
+      "tier": "XS",
+      "privacy": "e2ee",
+      "capabilities": {
+        "supportsVision": false,
+        "supportsMultipleImages": false,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": false,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": true,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": false,
+        "supportsTeeAttestation": true,
+        "supportsE2EE": true
+      },
+      "max_images": null,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 131072,
+      "pricing_per_1m": {
+        "input_usd": 0.1875,
+        "output_usd": 0.75
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "e2ee-gemma-4-26b-a4b-uncensored-p",
       "tier": "XS",
       "privacy": "e2ee",
@@ -3789,8 +3917,8 @@
       "available_context_tokens": 64000,
       "max_completion_tokens": 4096,
       "pricing_per_1m": {
-        "input_usd": 0.19,
-        "output_usd": 0.88
+        "input_usd": 0.095,
+        "output_usd": 0.44
       },
       "beta_access": false,
       "beta_status": false,
@@ -3917,8 +4045,8 @@
       "available_context_tokens": 1048576,
       "max_completion_tokens": 131072,
       "pricing_per_1m": {
-        "input_usd": 0.165,
-        "output_usd": 0.55
+        "input_usd": 0.0825,
+        "output_usd": 0.275
       },
       "beta_access": false,
       "beta_status": false,
@@ -4119,6 +4247,70 @@
       "deprecation_date": null
     },
     {
+      "id": "mistral-5-flash",
+      "tier": "XS",
+      "privacy": "anonymized",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": false,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 256000,
+      "pricing_per_1m": {
+        "input_usd": 0.084,
+        "output_usd": 0.24
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "mistral-5-nano",
+      "tier": "XS",
+      "privacy": "anonymized",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": true,
+        "supportsReasoningEffort": true,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": false,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 1000000,
+      "max_completion_tokens": 256000,
+      "pricing_per_1m": {
+        "input_usd": 0.042,
+        "output_usd": 0.12
+      },
+      "beta_access": false,
+      "beta_status": false,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
       "id": "mistral-small-3-2-24b-instruct",
       "tier": "XS",
       "privacy": "private",
@@ -4205,8 +4397,8 @@
       "available_context_tokens": 200000,
       "max_completion_tokens": 24000,
       "pricing_per_1m": {
-        "input_usd": 0.07,
-        "output_usd": 0.4
+        "input_usd": 0.035,
+        "output_usd": 0.2
       },
       "beta_access": false,
       "beta_status": false,
@@ -4466,6 +4658,38 @@
       },
       "beta_access": false,
       "beta_status": true,
+      "offline": false,
+      "region_restrictions": [],
+      "deprecation_date": null
+    },
+    {
+      "id": "venice-uncensored-1-2",
+      "tier": "XS",
+      "privacy": "private",
+      "capabilities": {
+        "supportsVision": true,
+        "supportsMultipleImages": true,
+        "supportsAudioInput": false,
+        "supportsVideoInput": false,
+        "supportsReasoning": false,
+        "supportsReasoningEffort": false,
+        "supportsFunctionCalling": true,
+        "optimizedForCode": false,
+        "supportsWebSearch": true,
+        "supportsXSearch": false,
+        "supportsResponseSchema": true,
+        "supportsTeeAttestation": false,
+        "supportsE2EE": false
+      },
+      "max_images": 10,
+      "available_context_tokens": 128000,
+      "max_completion_tokens": 8192,
+      "pricing_per_1m": {
+        "input_usd": 0.1,
+        "output_usd": 0.45
+      },
+      "beta_access": false,
+      "beta_status": false,
       "offline": false,
       "region_restrictions": [],
       "deprecation_date": null
