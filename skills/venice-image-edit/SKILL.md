@@ -84,7 +84,7 @@ Multipart equivalent: send `image` as a file part and the other fields as text p
 | `output_format` | Optional `jpeg` (or `jpg`) \| `png` \| `webp`. When omitted: PNG for 1K (or no resolution), JPEG for 2K/4K. |
 | `enhance_prompt` | Optional bool, default `false`. Rewrites your prompt against the input image before editing. Adds up to ~30 s and a $0.04 charge when a rewrite is produced. The rewritten prompt comes back URL-encoded in the `x-venice-enhanced-prompt` response header. |
 | `disable_prompt_optimization_thinking` | Optional bool. Only honored by models with `supportsOptimizePromptThinking: true`; ignored elsewhere. |
-| `safe_mode` | Default `true`; blurs adult content. |
+| `safe_mode` | Optional bool; blurs adult content. When omitted, the API key's `safeMode` decides (`false` for new keys, `true` for keys created before the setting existed); requests without a key (x402) blur. See [`venice-api-keys`](../venice-api-keys/SKILL.md#safemode). |
 
 There is **no `quality` field** on `/image/edit`; sending it is a `400`, and quality-tier models are billed at their `defaultQuality`. To pick a quality tier (GPT Image models, `ideogram-v4-5-edit`), use `/image/multi-edit` with a single image.
 
@@ -151,7 +151,7 @@ Multipart accepts only file parts for `images` (no URLs or base64), and at most 
 | `output_format` | Optional `jpeg`/`jpg` \| `png` \| `webp`. Omitted → PNG for 1K, JPEG for 2K/4K. |
 | `enhance_prompt` | Optional bool, default `false`. Same behavior, $0.04 charge, and `x-venice-enhanced-prompt` header as `/image/edit`. |
 | `disable_prompt_optimization_thinking` | Optional bool. |
-| `safe_mode` | Default `true`. |
+| `safe_mode` | Optional bool. When omitted, the API key's `safeMode` decides, as on `/image/edit`. |
 
 ### Edit / multi-edit response headers
 
@@ -247,4 +247,5 @@ A `422` content-policy rejection is normally not charged. If Venice's own modera
 - `/image/upscale` with `scale: 4` on a large input is silently reduced to stay under 16 MP, and it still bills at the 4× rate if the effective scale is above 2.
 - `enhance_prompt` on edit / multi-edit bills $0.04 whenever a rewrite is produced. Leave it off for latency- or cost-sensitive calls.
 - `safe_mode: true` can blur otherwise valid outputs; check `x-venice-is-blurred`. Switch to `false` only when you control the input and accept the ToS consequences.
+- Omitting `safe_mode` doesn't guarantee blurring: it follows the API key's `safeMode`, which is `false` on new keys. Send `safe_mode: true` when you need blurred output.
 - Some models charge extra for each input image beyond the included count (`pricing.inputImages`). Where `included` is `0`, even a single-image `/image/edit` pays the surcharge.

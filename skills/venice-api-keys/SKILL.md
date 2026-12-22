@@ -1,6 +1,6 @@
 ---
 name: venice-api-keys
-description: Manage Venice API keys. Covers GET/POST/PATCH/DELETE /api_keys, GET /api_keys/{id}, GET /api_keys/rate_limits, GET /api_keys/rate_limits/log, the two-step /api_keys/generate_web3_key wallet flow, INFERENCE vs ADMIN key types, per-key consumption limits (USD / DIEM) with EPOCH / MONTH / LIFETIME reset windows, per-key modelPrivacy (ALL / PRIVATE_TEXT / PRIVATE_ONLY), and per-key ipAllowlist (globally reachable IPv4/IPv6 addresses and CIDR subnets; empty list allows any IP).
+description: Manage Venice API keys. Covers GET/POST/PATCH/DELETE /api_keys, GET /api_keys/{id}, GET /api_keys/rate_limits, GET /api_keys/rate_limits/log, the two-step /api_keys/generate_web3_key wallet flow, INFERENCE vs ADMIN key types, per-key consumption limits (USD / DIEM) with EPOCH / MONTH / LIFETIME reset windows, per-key modelPrivacy (ALL / PRIVATE_TEXT / PRIVATE_ONLY), per-key image safeMode (set on create only; whether image requests that omit safe_mode blur adult images; false for new keys), and per-key ipAllowlist (globally reachable IPv4/IPv6 addresses and CIDR subnets; empty list allows any IP).
 ---
 
 # Venice API Keys
@@ -54,6 +54,7 @@ curl https://api.venice.ai/api/v1/api_keys \
       "consumptionLimits": { "usd": 50, "diem": 10, "vcu": null },
       "limitPeriod": "MONTH",
       "modelPrivacy": "ALL",
+      "safeMode": true,
       "ipAllowlist": [],
       "usage": { "trailingSevenDays": { "usd": "4.2000", "vcu": "0.0000", "diem": "0.0000" } },
       "currentPeriodUsage": { "usd": "12.5000", "diem": "0.0000" }
@@ -96,6 +97,7 @@ curl https://api.venice.ai/api/v1/api_keys \
     "consumptionLimit": { "usd": 50, "diem": 10, "vcu": null },
     "limitPeriod": "MONTH",
     "modelPrivacy": "PRIVATE_ONLY",
+    "safeMode": false,
     "ipAllowlist": ["11.22.33.44/32", "11.22.33.0/24", "2a00:1::/48"]
   }
 }
@@ -115,6 +117,7 @@ curl https://api.venice.ai/api/v1/api_keys \
 - `consumptionLimit.vcu` — **deprecated** (legacy DIEM). Use `diem`.
 - `limitPeriod` — window the limits are measured over. Default `EPOCH`.
 - `modelPrivacy` — which models the key may call. Default `ALL`.
+- `safeMode` — whether image requests made with the key blur adult images when they omit `safe_mode`. Default `false`, and it can only be set on create. See [`safeMode`](#safemode).
 - `ipAllowlist` — up to **100** globally reachable IPv4 or IPv6 addresses and CIDR subnets (each string ≤ 64 chars) allowed to use this key. An empty list allows requests from any IP. Responses always include `ipAllowlist`, in canonical CIDR notation (a single IPv4 address is returned as `/32`).
 
 ### `limitPeriod`
@@ -138,6 +141,17 @@ Enforced on every inference route. A disallowed model returns **`403`** (`"This 
 | `PRIVATE_ONLY` | Every model must be Private, TEE, or E2EE. Anonymous models are rejected. |
 
 With a restricted key, `GET /models` returns only the models that key may call — the simplest way to pick an allowed model (see [`venice-models`](../venice-models/SKILL.md)).
+
+### `safeMode`
+
+Decides whether image requests made with the key blur images classified as adult content when the request doesn't say. It applies to `/image/generate`, `/image/edit` and `/image/multi-edit` when `safe_mode` is omitted, and to `/images/generations` when `moderation` is `auto` (the default) or `null`. A request that sends `safe_mode`, or `moderation: "low"`, always wins.
+
+- `POST /api_keys` and `POST /api_keys/generate_web3_key` default it to `false`, so new keys return adult images unblurred. Send `true` when you create keys for users who expect blurring.
+- Keys created before the setting existed are `true`, so they keep blurring.
+- It can only be set on create. `PATCH /api_keys` rejects it like any unknown field (`400`), so to change it, create a new key. List, get and create responses include it.
+- Requests without an API key (x402) blur unless they send `safe_mode: false` or `moderation: "low"`.
+
+See [`venice-image-generate`](../venice-image-generate/SKILL.md) and [`venice-image-edit`](../venice-image-edit/SKILL.md).
 
 ### `ipAllowlist`
 
@@ -163,7 +177,7 @@ curl -X PATCH https://api.venice.ai/api/v1/api_keys \
   -d '{ "id": "e28e82dc-9df2-4b47-b726-d0a222ef2ab5", "description": "renamed", "consumptionLimit": { "usd": 100 }, "limitPeriod": "LIFETIME" }'
 ```
 
-- `id` is required; everything else is optional and only the fields you send change. `apiKeyType` cannot be changed.
+- `id` is required; everything else is optional and only the fields you send change. `apiKeyType` and `safeMode` cannot be changed; create a new key instead.
 - Mutable: `description` (≤ 64 chars), `expiresAt`, `consumptionLimit` (`usd` / `diem` / `vcu`, each may be `null` to remove that cap), `limitPeriod`, `modelPrivacy`, `ipAllowlist`.
 - Pass `"expiresAt": ""` or `null` to remove an expiration. Pass `"ipAllowlist": []` to allow any IP again.
 - Returns `{ success: true, data: { id, apiKeyType, description, createdAt, expiresAt, lastUsedAt, last6Chars, consumptionLimits, limitPeriod, modelPrivacy, ipAllowlist } }`.
@@ -180,7 +194,7 @@ The id may also be sent as a JSON body `{ "id": "..." }`. Returns `{"success": t
 
 ## `GET /api_keys/{id}` — details
 
-Returns `{ data: <key> }` with the same fields as a list entry (`usage.trailingSevenDays`, `currentPeriodUsage` when limited, `limitPeriod`, `modelPrivacy`, `ipAllowlist`, …). Unknown or expired id → `400` `"API key not found"`.
+Returns `{ data: <key> }` with the same fields as a list entry (`usage.trailingSevenDays`, `currentPeriodUsage` when limited, `limitPeriod`, `modelPrivacy`, `safeMode`, `ipAllowlist`, …). Unknown or expired id → `400` `"API key not found"`.
 
 ## `GET /api_keys/rate_limits`
 
@@ -280,7 +294,7 @@ const { data } = await res.json()
 console.log(data.apiKey) // save this once
 ```
 
-- Body: `address`, `signature`, `token`, and `apiKeyType` are required; `description` defaults to `"Web3 API Key"`; `expiresAt`, `consumptionLimit`, `limitPeriod`, `modelPrivacy`, `ipAllowlist` work as in `POST /api_keys`.
+- Body: `address`, `signature`, `token`, and `apiKeyType` are required; `description` defaults to `"Web3 API Key"`; `expiresAt`, `consumptionLimit`, `limitPeriod`, `modelPrivacy`, `safeMode`, `ipAllowlist` work as in `POST /api_keys`.
 - The signature is verified on Base (chain 8453). Verification failures are `400` with a specific message: bad address, expired/modified token, signature mismatch, or `"Wallet … has no staked VVV on Base"`.
 - The response has the same shape as `POST /api_keys`. The returned `apiKey` behaves exactly like a normal Bearer key. Staked VVV only gates minting: the key still spends DIEM, earned credits, bundled credits, or USD from the linked account.
 
@@ -348,6 +362,7 @@ if (!data.accessPermitted) alert('Key blocked — top up or raise its limit')
 - The USD limit covers USD, bundled credits and earned credits together.
 - `GET /api_keys/rate_limits` works with an `INFERENCE` key; `GET /api_keys/rate_limits/log` does **not** (ADMIN only).
 - `modelPrivacy` is enforced: a `PRIVATE_ONLY` key gets `403` for Anonymous models, and `/models` hides them from that key.
+- New keys default to `safeMode: false`, so image requests that omit `safe_mode` get adult images unblurred, while keys created before the setting existed keep blurring. Send `"safeMode": true` when you mint keys for users who expect blurring; it can't be changed later.
 - `ipAllowlist` is enforced on every request that presents the key, including `GET /models*`. An empty list means any IP; a non-empty list returns `403` from any other address. Responses use canonical CIDR notation.
 - `vcu` is legacy — use `diem`.
 - `expiresAt: ""` means "no expiration" on create; on update `""` or `null` **removes** an existing one.
