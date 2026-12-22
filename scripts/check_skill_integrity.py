@@ -186,6 +186,8 @@ def url_findings(line: str) -> list[str]:
 
 def findings_for(line: str) -> list[str]:
     found = url_findings(line)
+    if len(line.splitlines()) > 1:
+        found.append("hidden line break (such as a carriage return) inside a line")
     for key in EVM_KEY.findall(line):
         found.append(f"possible private key: {key[:10]}…")
     for key in BASE58_SECRET.findall(line):
@@ -603,7 +605,9 @@ HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 def parse_added_lines(diff: str):
     path, lineno, in_header = None, 0, False
-    for raw in diff.splitlines():
+    # Git ends lines with \n only. splitlines() also breaks on \r, \f, U+2028 and
+    # others, which would let the text after one pose as a diff header.
+    for raw in diff.split("\n"):
         if raw.startswith("diff --git "):
             path, in_header = None, True
         elif in_header and raw.startswith("+++ "):
@@ -612,15 +616,15 @@ def parse_added_lines(diff: str):
             in_header = False
             lineno = int(HUNK_HEADER.match(raw).group(1))
         elif not in_header and raw.startswith("+") and path:
-            yield path, lineno, raw[1:]
+            yield path, lineno, raw[1:].removesuffix("\r")
             lineno += 1
 
 
 def added_lines(base: str):
     diff = subprocess.run(
         ["git", "diff", "--unified=0", "--no-color", f"{base}...HEAD", "--", *SCANNED_PATHS],
-        check=True, capture_output=True, text=True,
-    ).stdout
+        check=True, capture_output=True,
+    ).stdout.decode("utf-8")  # text=True would turn \r into \n
     yield from parse_added_lines(diff)
 
 
