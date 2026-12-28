@@ -1,6 +1,6 @@
 ---
 name: venice-chat
-description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), streaming, prompt caching, structured output, per-model caps, and model feature suffixes.
+description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), streaming, prompt caching, structured output, per-model caps, model feature suffixes, and x-venice-unknown-parameters (ignore vs reject unknown top-level fields).
 ---
 
 # Venice Chat Completions
@@ -54,7 +54,7 @@ Response shape is the standard OpenAI `chat.completion` object (`id`, `object: "
 
 ## The request body
 
-The top-level schema is **strict**: unknown top-level fields return `400`. (A few compatibility aliases are rewritten before validation: `input` → `messages`, `max_output_tokens` → `max_tokens`, `web_search: true|false` → `enable_web_search`, `promptCacheKey` → `prompt_cache_key`.)
+Unknown **top-level** parameters are **ignored by default**, not rejected. Venice names them in the `x-venice-ignored-parameters` response header (comma-space separated, at most 20 names, only letters/digits/`_`/`.`/`-`; omitted when every parameter was recognized). Send header `x-venice-unknown-parameters: reject` to restore `400`. The default is `ignore`. Nested unknown keys inside `venice_parameters` are still silently dropped. A few compatibility aliases are rewritten before validation: `input` → `messages`, `max_output_tokens` → `max_tokens`, `web_search: true|false` → `enable_web_search`, `promptCacheKey` → `prompt_cache_key`.
 
 ### Core fields (OpenAI-compatible)
 
@@ -299,7 +299,7 @@ On E2EE requests Venice injects nothing: no Venice system prompt, character, web
 
 | Status | When |
 |---|---|
-| `400` | Invalid body (`error: "Invalid request parameters"`, per-field reasons in `issues[]`), capability rejections, invalid image/video, too many parts, context length exceeded, token cap exceeded, bad E2EE headers |
+| `400` | Invalid body (`error: "Invalid request parameters"`, per-field reasons in `issues[]`), capability rejections, invalid image/video, too many parts, context length exceeded, token cap exceeded, bad E2EE headers. Unknown top-level fields are **not** a `400` unless you sent `x-venice-unknown-parameters: reject` |
 | `401` | Invalid API key or SIWX sign-in; also a model that requires a paid subscription |
 | `402` | No credentials at all (x402 discovery body — not `401`), insufficient balance, or API-key spend limit. x402 insufficient balance: `code: "PAYMENT_REQUIRED"` body with `topUpInstructions` + `siwxChallenge`, and a `PAYMENT-REQUIRED` header ([`venice-x402`](../venice-x402/SKILL.md)) |
 | `403` | Model not allowed by the API key's `modelPrivacy`, region-restricted model, or provider restriction |
@@ -314,7 +314,7 @@ See [`venice-errors`](../venice-errors/SKILL.md) for shapes and retry strategy.
 ## Common gotchas
 
 - `max_tokens` is deprecated — use `max_completion_tokens`, and stay under `model_spec.maxCompletionTokens`.
-- Unknown top-level fields are rejected (`400`); unknown `venice_parameters` keys are silently dropped.
+- Unknown top-level fields are ignored by default (listed in `x-venice-ignored-parameters`). Send `x-venice-unknown-parameters: reject` if you want a `400`. Unknown `venice_parameters` keys are still silently dropped.
 - Image and video URLs must be publicly reachable **without redirects**. Signed S3 URLs that redirect or localhost URLs fail.
 - Audio cannot be a URL — always base64.
 - Single-image vision models drop older images each turn; put images in the **last** user message.

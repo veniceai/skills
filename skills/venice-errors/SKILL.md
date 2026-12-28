@@ -36,7 +36,7 @@ When a request fails Venice's own schema, `details` is a nested tree (`_errors` 
 
 (That is the live response to `GET /models?type=bogus`.)
 
-Many `400`s are plain `StandardError` - handle both. Render `details` / `issues`; don't retry.
+Many `400`s are plain `StandardError` - handle both. Render `details` / `issues`; don't retry. On `POST /chat/completions`, unknown **top-level** parameters do **not** produce this `400` unless the request sent `x-venice-unknown-parameters: reject` — the default is `ignore`, and dropped names appear in `x-venice-ignored-parameters` (see [`venice-chat`](../venice-chat/SKILL.md)). Unknown keys inside `venice_parameters` remain a silent drop.
 
 ### 3. OpenAI-style context overflow (`400`, chat)
 
