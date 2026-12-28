@@ -48,7 +48,7 @@ Call `venice_audio_quote` with `model`, plus `duration_seconds` for models that 
 
 ### 4. Queue
 
-Call `venice_music_generate` with `model` and `prompt`, plus whichever of `duration_seconds`, `lyrics_prompt`, `lyrics_optimizer`, `force_instrumental` or `loop` the model supports. Keep the returned `queue_id` together with the `model`.
+Call `venice_music_generate` with `model` and `prompt`, plus whichever of `duration_seconds`, `lyrics_prompt`, `lyrics_optimizer`, `force_instrumental`, `loop`, `language_code`, `style_instructions` or `temperature` the model's `model_spec` supports. Keep the returned `queue_id` together with the `model`. If the MCP tool cannot forward `style_instructions` / `temperature` / `language_code`, use `POST /audio/queue` instead.
 
 Use `lyrics_prompt` and `force_instrumental`. The older `lyrics` and `instrumental` names are deprecated.
 
