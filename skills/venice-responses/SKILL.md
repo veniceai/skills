@@ -109,7 +109,8 @@ Content parts: `input_text`, `output_text` (to replay assistant output), and `in
   "model": "zai-org-glm-5-1",
   "status": "completed",
   "output": [
-    {"type": "reasoning", "id": "rs_1", "summary": ["I considered Rayleigh scattering..."]},
+    {"type": "reasoning", "id": "rs_1",
+     "summary": [{"type": "summary_text", "text": "I considered Rayleigh scattering..."}]},
     {"type": "web_search_call", "id": "ws_1", "status": "completed"},
     {"type": "function_call", "id": "fc_1", "call_id": "call_abc", "name": "get_weather",
      "arguments": "{\"city\":\"Paris\"}", "status": "completed"},
@@ -137,7 +138,7 @@ Content parts: `input_text`, `output_text` (to replay assistant output), and `in
 
 | `type` | Purpose |
 |---|---|
-| `reasoning` | Reasoning from thinking models. `summary[]` holds text; `encrypted_content` appears only if you sent `include: ["reasoning.encrypted_content"]` and the provider returned encrypted reasoning. Sending it back in `input` has no effect. |
+| `reasoning` | Reasoning from thinking models. `summary` is required. Each item is `{ "type": "summary_text", "text": "..." }` (not a bare string). `encrypted_content` appears only if you sent `include: ["reasoning.encrypted_content"]` and the provider returned encrypted reasoning. Sending a reasoning item back in `input` has no effect. |
 | `message` | Main text. `content[].type === "output_text"` with `annotations[]`. |
 | `function_call` | Tool call: `name`, JSON-string `arguments`, `call_id`. Answer with a `function_call_output` item with the same `call_id`. |
 | `web_search_call` | Marker that Venice web search ran. |
@@ -195,6 +196,6 @@ The spec lists an `X-Balance-Remaining` header on x402 `200` responses, but the 
 ## Gotchas
 
 - Unknown `character_slug` is **not** rejected here (chat returns `404`). The request runs without the character, without your `system` messages, and without the Venice system prompt or web search. Validate slugs first with `GET /characters/{slug}` ([`venice-characters`](../venice-characters/SKILL.md); Bearer key only — wallet callers can't, and should use `/chat/completions`, which returns `404` for unknown slugs).
-- Reasoning items in `input` are discarded; there is no cross-turn reasoning carry-over on this endpoint.
+- Reasoning items in `input` are discarded; there is no cross-turn reasoning carry-over on this endpoint. Output `summary` items are `{type:"summary_text", text}` objects, not strings — do not parse `summary[0]` as text.
 - `tool_choice` objects must be `{"type":"function","function":{"name":...}}`; the flat `{"type":"function","name":...}` form fails validation.
 - Stateless: `previous_response_id` is silently ignored, so omitting history silently loses context.
