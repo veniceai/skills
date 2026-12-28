@@ -1,6 +1,6 @@
 ---
 name: venice-api-keys
-description: Manage Venice API keys. Covers GET/POST/PATCH/DELETE /api_keys, GET /api_keys/{id}, GET /api_keys/rate_limits, GET /api_keys/rate_limits/log, the two-step /api_keys/generate_web3_key wallet flow, INFERENCE vs ADMIN key types, per-key consumption limits (USD / DIEM) with EPOCH / MONTH / LIFETIME reset windows, per-key modelPrivacy (ALL / PRIVATE_TEXT / PRIVATE_ONLY), and per-key ipAllowlist (globally reachable IPv4/IPv6 addresses and CIDR subnets; empty list allows any IP).
+description: Manage Venice API keys. Covers GET/POST/PATCH/DELETE /api_keys, GET /api_keys/{id}, GET /api_keys/rate_limits, GET /api_keys/rate_limits/log, the two-step /api_keys/generate_web3_key wallet flow (required address query, sign the returned message), INFERENCE vs ADMIN key types, per-key consumption limits (USD / DIEM) with EPOCH / MONTH / LIFETIME reset windows, per-key modelPrivacy (ALL / PRIVATE_TEXT / PRIVATE_ONLY), and per-key ipAllowlist (globally reachable IPv4/IPv6 addresses and CIDR subnets; empty list allows any IP).
 ---
 
 # Venice API Keys
@@ -16,7 +16,7 @@ Admin endpoints for managing Bearer API keys. Management routes need an **ADMIN*
 | `GET /api_keys/{id}` | ADMIN | Full details for one key (usage, limits, expiration). |
 | `GET /api_keys/rate_limits` | any | Balances + per-model rate limits for the calling key. |
 | `GET /api_keys/rate_limits/log` | ADMIN | Last 50 rate-limit breaches on the account. |
-| `GET /api_keys/generate_web3_key` | none | Get a short-lived token to sign with a wallet. |
+| `GET /api_keys/generate_web3_key` | none | Get a short-lived token and readable `message` bound to required query `address`. |
 | `POST /api_keys/generate_web3_key` | none | Prove a wallet holds staked VVV and mint an API key. |
 
 Limits: key creation (`POST /api_keys`) is capped at **20 requests/minute per user** and **500 active keys per user** (expired keys don't count).
@@ -244,24 +244,29 @@ Requires an **ADMIN** key. Returns the account's last 50 rate-limit breaches, ne
 
 ## Web3 API keys — two-step wallet flow
 
-Lets a wallet with **staked VVV on Base** mint a Bearer API key. No Venice account required; one is created and linked to the wallet on first use.
+Lets a wallet with **staked VVV on Base** mint a Bearer API key. No Venice account required; one is created and linked to the wallet on first use. Query `address` is **required** on GET. Sign the returned `message` (EIP-191 `personal_sign`), not the JWT. Legacy tokens requested without `address` are no longer accepted.
 
 ### 1. `GET /api_keys/generate_web3_key`
 
 ```bash
-curl https://api.venice.ai/api/v1/api_keys/generate_web3_key
+curl "https://api.venice.ai/api/v1/api_keys/generate_web3_key?address=$WALLET_ADDRESS"
 ```
 
-Returns `{ "success": true, "data": { "token": "<JWT>" } }`. The token is valid for **15 minutes**.
+`address` is a required 0x-prefixed EVM address. Optional `apiKeyType` is `INFERENCE` (default) or `ADMIN`; the type is named in the readable `message`. Omitting `address` returns `400` `"address" is required. Request a token with GET /api/v1/api_keys/generate_web3_key?address=<your wallet> and sign its "message".`
 
-### 2. Sign the token, then `POST /api_keys/generate_web3_key`
+Returns `{ "success": true, "data": { "message": "<readable key-request text>", "token": "<JWT>" } }`. Both `message` and `token` are required in the 200 body. The token is valid for **15 minutes**. Each token mints one API key; request a new token for each key.
+
+### 2. Sign the `message`, then `POST /api_keys/generate_web3_key`
 
 ```ts
 import { Wallet } from 'ethers'
 
-const { data: { token } } = await fetch(`${base}/api_keys/generate_web3_key`).then(r => r.json())
 const wallet = new Wallet(process.env.WALLET_KEY!)
-const signature = await wallet.signMessage(token) // EIP-191 personal_sign of the exact JWT string
+const qs = new URLSearchParams({ address: wallet.address, apiKeyType: 'INFERENCE' })
+const { data: { token, message } } = await fetch(
+  `${base}/api_keys/generate_web3_key?${qs}`,
+).then(r => r.json())
+const signature = await wallet.signMessage(message) // EIP-191 personal_sign of the exact message string
 
 const res = await fetch(`${base}/api_keys/generate_web3_key`, {
   method: 'POST',
@@ -280,8 +285,8 @@ const { data } = await res.json()
 console.log(data.apiKey) // save this once
 ```
 
-- Body: `address`, `signature`, `token`, and `apiKeyType` are required; `description` defaults to `"Web3 API Key"`; `expiresAt`, `consumptionLimit`, `limitPeriod`, `modelPrivacy`, `ipAllowlist` work as in `POST /api_keys`.
-- The signature is verified on Base (chain 8453). Verification failures are `400` with a specific message: bad address, expired/modified token, signature mismatch, or `"Wallet … has no staked VVV on Base"`.
+- Body: `address`, `signature`, `token`, and `apiKeyType` are required. `apiKeyType` must match the type named in the signed `message` (an ADMIN key is created only when the wallet signed an ADMIN message). `description` defaults to `"Web3 API Key"`; `expiresAt`, `consumptionLimit`, `limitPeriod`, `modelPrivacy`, `ipAllowlist` work as in `POST /api_keys`.
+- `signature` is `personal_sign` of the GET `message`, verified on Base (chain 8453). Verification failures are `400` with a specific message: bad address, expired/modified token, signature mismatch, or `"Wallet … has no staked VVV on Base"`.
 - The response has the same shape as `POST /api_keys`. The returned `apiKey` behaves exactly like a normal Bearer key. Staked VVV only gates minting: the key still spends DIEM, earned credits, bundled credits, or USD from the linked account.
 
 ## Recipes
@@ -334,7 +339,7 @@ if (!data.accessPermitted) alert('Key blocked — top up or raise its limit')
 
 | Code | Meaning |
 |---|---|
-| `400` | Bad body (missing `apiKeyType`, `description` > 64 chars, malformed `expiresAt`, unknown field), 500 active keys reached, unknown/expired key id, or any Web3 verification failure. |
+| `400` | Bad body (missing `apiKeyType`, `description` > 64 chars, malformed `expiresAt`, unknown field), 500 active keys reached, unknown/expired key id, Web3 GET without `address`, or any Web3 verification failure. |
 | `401` | Invalid key, or a non-ADMIN key on an admin-only route (`"Admin API key required"`). |
 | `402` | No `Authorization` header (x402 auth challenge). On inference, `"API key USD spend limit exceeded…"` / `"API key DIEM spend limit exceeded…"` when the key's limit is used up. |
 | `403` | The model is not permitted by the key's `modelPrivacy`, or this request's source IP is not in the key's `ipAllowlist` (`"This API key is restricted to configured IP addresses, and this request's source IP is not allowed"`). The IP check also applies to catalog routes when you send the key. |
@@ -352,4 +357,4 @@ if (!data.accessPermitted) alert('Key blocked — top up or raise its limit')
 - `vcu` is legacy — use `diem`.
 - `expiresAt: ""` means "no expiration" on create; on update `""` or `null` **removes** an existing one.
 - Rate-limit log is capped at 50 entries — pull it frequently if debugging bursts.
-- The Web3 flow's token expires after 15 minutes, and the wallet must hold **staked** VVV on Base. On that path, read limits back with `GET /api_keys/{id}` rather than trusting the create response's `consumptionLimit` echo — its `diem` is derived from `vcu` (so it reads `null` if you only sent `diem`) and a `usd` of `0` echoes as `null`. The stored limits are correct.
+- The Web3 GET requires `?address=`; sign the returned `message`, not the JWT. The token expires after 15 minutes, and the wallet must hold **staked** VVV on Base. On that path, read limits back with `GET /api_keys/{id}` rather than trusting the create response's `consumptionLimit` echo — its `diem` is derived from `vcu` (so it reads `null` if you only sent `diem`) and a `usd` of `0` echoes as `null`. The stored limits are correct.
