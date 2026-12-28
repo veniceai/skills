@@ -38,8 +38,8 @@ Pick the *least restrictive* tier that satisfies the request — restricting tie
 |---|---|---|---|
 | **Anonymized** | `privacy: "anonymized"` | Venice hides your identity from the upstream provider, but the provider may still see the prompt | Non-sensitive workloads; the only path to several closed frontier models (Claude, GPT, Gemini). |
 | **Private** | `privacy: "private"` | Zero data retention, contract-enforced: content is processed for inference only and not retained | Default for user data, business logic, anything you wouldn't paste into a public chatbot. |
-| **TEE** | `capabilities.supportsTeeAttestation: true` | Runs inside a hardware Trusted Execution Environment with remote attestation (`GET /api/v1/tee/attestation`) | Regulated data, verifiable/signed inference. |
-| **E2EE** | `capabilities.supportsE2EE: true` | TEE + client-side encryption (ECDH secp256k1 → HKDF-SHA256 → AES-256-GCM); Venice relays ciphertext only | Strongest. Healthcare, legal, secrets. Requires the E2EE flow in [`venice-chat`](../venice-chat/SKILL.md#e2ee-end-to-end-encryption). |
+| **TEE** | `capabilities.supportsTeeAttestation: true` | Runs inside a hardware Trusted Execution Environment. Attest with the protocol in `e2eeProtocols` (`v1` → `GET /api/v1/tee/attestation`; `near-v4` → `GET /api/v1/tee/attestation/near/4`) | Regulated data, verifiable/signed inference. |
+| **E2EE** | `capabilities.supportsE2EE: true` | TEE + client-side encryption. Read `e2eeProtocols` in preference order (`near-v4`, then `v1`); `v1` is per-field secp256k1 / AES-256-GCM, `near-v4` is a sealed envelope. Requires the matching flow in [`venice-chat`](../venice-chat/SKILL.md#e2ee-end-to-end-encryption). | Strongest. Healthcare, legal, secrets. |
 
 Today every listed TEE model is also E2EE-capable and uses an `e2ee-*` ID (e.g. `e2ee-glm-5-3-p`, `e2ee-kimi-k3-p`, `e2ee-qwen3-8-27b`). **TEE and E2EE use the same model ID**: send E2EE headers for E2EE, omit them (or set `venice_parameters.enable_e2ee: false`) for TEE-only. Legacy `tee-*` IDs are unlisted aliases of `e2ee-*` models — don't route on the prefix; use the capability flags.
 
@@ -47,27 +47,33 @@ E2EE trade-offs: on E2EE requests Venice injects no web search, scraping, charac
 
 API keys can carry a `modelPrivacy` restriction: `PRIVATE_TEXT` (text, embedding and decision models must be Private, TEE, or E2EE) or `PRIVATE_ONLY` (every model). Such a key's `/models` list is already filtered; a disallowed model returns `403` — filter to `privacy: "private"` for such keys.
 
-Sources: [docs.venice.ai/overview/privacy](https://docs.venice.ai/overview/privacy), [docs.venice.ai/guides/features/tee-e2ee-models](https://docs.venice.ai/guides/features/tee-e2ee-models).
+Sources: [docs.venice.ai/overview/privacy](https://docs.venice.ai/overview/privacy), [docs.venice.ai/guides/features/tee-e2ee-models](https://docs.venice.ai/guides/features/tee-e2ee-models), [docs.venice.ai/guides/features/e2ee-migration](https://docs.venice.ai/guides/features/e2ee-migration) (`near-v4` sealed handshake, not in OpenAPI).
 
 ### Verifying a TEE claim
 
-Two endpoints let you check that inference really ran inside an enclave. Both
-are `GET`, **unauthenticated on purpose** (attestation evidence has to be
-verifiable by any party without credentials), and rate limited to **10 requests
-per minute per IP** (`429` beyond that). Neither is a path in the published
-OpenAPI spec; they are live, and the `supportsTeeAttestation` capability
-description in `GET /models` points at them.
+The attestation and signature endpoints let you check that inference really ran
+inside an enclave. They are `GET`, **unauthenticated on purpose** (attestation
+evidence has to be verifiable by any party without credentials), and rate
+limited to **10 requests per minute per IP** (`429` beyond that). None of them
+are paths in the published OpenAPI spec; they are live, and
+`supportsTeeAttestation` / `e2eeProtocols` on `GET /models` point at them.
 
-| Endpoint | Query | Returns |
+Pick the attestation URL from `model_spec.capabilities.e2eeProtocols`
+(preference order). Dual-listed models (for example `["near-v4", "v1"]`) accept
+either protocol; a `v1`-only model rejects the near-v4 path with `400`
+`"The specified model does not support near-v4 TEE attestation"`.
+
+| Endpoint | Query / headers | Returns |
 |---|---|---|
-| `GET /api/v1/tee/attestation` | `model` (required), `nonce` (optional, exactly 64 hex chars / 32 bytes, binds the attestation to your challenge) | Attestation report, TEE provider, verification result, and the signing key/address. |
-| `GET /api/v1/tee/signature` | `model` and `request_id` (required), `signing_algo` (optional `ecdsa` \| `ecdsa-p256` \| `rsa`) | The provider's signature over a specific request, plus request/response hashes. |
+| `GET /api/v1/tee/attestation` | `model` (required), `nonce` (optional, exactly 64 hex chars / 32 bytes). Omit `X-Venice-TEE-E2EE-Version` or send `v1` for the legacy report. | `v1` attestation: TEE provider, verification result, signing key/address. |
+| `GET /api/v1/tee/attestation/near/4` | `model` (required), optional `nonce`. Alias: `GET /tee/attestation` with `X-Venice-TEE-E2EE-Version: near-v4`. A conflicting `v1` header on this path → `400`. | `near-v4` attestation (`protocol: "near-v4"`): `gateway_attestation`, `model_attestations[]`, `upstream_model`, signing material. |
+| `GET /api/v1/tee/signature` | `model` and `request_id` (required). For `near-v4` receipts send `X-Venice-TEE-E2EE-Version: near-v4` and the same `signing_algo` used on the turn (omitted or `v1` selects legacy `v1` receipts). | A `provider_tee` receipt binds the canonical model and exact request/response bytes to the worker signer. A `gateway` receipt binds only those bytes to the gateway signer — it does not prove model worker execution. |
 
-Both return `400` if the model exists but is not TEE-attested, and `404` if the
-model ID is unknown. The attestation endpoint returns `502` (with
-`verified: false`) when verification fails; both return `502` when the TEE
-provider is unavailable. Chat responses from TEE models carry `X-Venice-TEE: true` and
-`X-Venice-TEE-Provider`.
+Attestation returns `400` if the model exists but is not TEE-attested (or does
+not support the requested protocol), and `404` if the model ID is unknown. It
+returns `502` (with `verified: false`) when verification fails; both families
+return `502` when the TEE provider is unavailable. Chat responses from TEE
+models carry `X-Venice-TEE: true` and `X-Venice-TEE-Provider`.
 
 Verify the chain of trust in this order: fetch the attestation to get the
 signing public key and hardware type, confirm the recovered signer matches the
@@ -267,7 +273,7 @@ Sibling routing skills (`venice-image-routing`, `venice-audio-routing`, `venice-
 
 - **Don't hard-code model IDs.** Venice adds and retires models frequently — resolve via traits or filters against the snapshot.
 - **Stale snapshot lies silently.** 30 days is the maximum age; refresh sooner if you hit a `404` on a model ID.
-- **Don't route on ID prefixes.** Use `privacy`, `supportsTeeAttestation`, and `supportsE2EE`; `tee-*` IDs are unlisted legacy aliases.
+- **Don't route on ID prefixes.** Use `privacy`, `supportsTeeAttestation`, `supportsE2EE`, and `e2eeProtocols`; `tee-*` IDs are unlisted legacy aliases.
 - **Privacy ≠ uncensored.** `most_uncensored` / `model_spec.uncensored` and `privacy: "private"` are independent axes.
 - **`most_intelligent` is not the most expensive.** It is a curated pick and can sit in a mid cost tier.
 - **`enable_e2ee` defaults to `true`** on E2EE-capable models when E2EE headers are present — see [`venice-chat`](../venice-chat/SKILL.md). The routing decision selects the model; the chat skill drives the handshake.

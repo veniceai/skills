@@ -117,8 +117,9 @@ curl "https://api.venice.ai/api/v1/models?type=text"
 | `supportsWebSearch` | `venice_parameters.enable_web_search` - currently `true` on every text model. |
 | `supportsXSearch` | xAI native web + X search via `venice_parameters.enable_x_search`. |
 | `supportsLogProbs` | Honors `logprobs` / `top_logprobs`. |
-| `supportsTeeAttestation` | Runs in a TEE; verify with `GET /tee/attestation` / `/tee/signature`. |
-| `supportsE2EE` | End-to-end encrypted inference (requires TEE). |
+| `supportsTeeAttestation` | Hardware TEE. Attest for the protocol in `e2eeProtocols` before sending: `v1` → `GET /tee/attestation`; `near-v4` → `GET /tee/attestation/near/4` (or `GET /tee/attestation` with `X-Venice-TEE-E2EE-Version: near-v4`). Fetch the receipt from `GET /tee/signature`; for `near-v4` send that same version header and `signing_algo` (omitted or `v1` selects legacy `v1` receipts). A `provider_tee` receipt binds the canonical model and exact request/response bytes to the worker signer; a `gateway` receipt binds only those bytes to the gateway signer. |
+| `supportsE2EE` | End-to-end encrypted inference (requires TEE). Pick the protocol from `e2eeProtocols`, not this flag alone. |
+| `e2eeProtocols` | Supported TEE/E2EE protocol ids in preference order (`v1`, `near-v4`). Derived from the active TEE provider(s). Omitted on non-TEE models. |
 
 ### `model_spec.constraints` and type-specific fields
 

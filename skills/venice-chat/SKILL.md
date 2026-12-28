@@ -267,14 +267,26 @@ Put the JSON Schema under `json_schema.schema` (OpenAI shape) — Claude, Gemini
 
 ## E2EE (end-to-end encryption)
 
-For models with `supportsE2EE: true` (the `e2ee-*` IDs), following the [TEE & E2EE guide](https://docs.venice.ai/guides/features/tee-e2ee-models):
+`supportsE2EE: true` is not enough. Read `model_spec.capabilities.e2eeProtocols` on `GET /models` (preference order, enum `v1` \| `near-v4`) and run the matching handshake. Dual-listed models accept either protocol.
+
+### `v1` (per-field encryption)
+
+Following the [TEE & E2EE guide](https://docs.venice.ai/guides/features/tee-e2ee-models):
 
 1. `GET /api/v1/tee/attestation?model=<id>&nonce=<64 hex chars>` (no auth needed, 10 req/min/IP). Verify it and take the model's public key.
 2. Generate a per-session secp256k1 key pair. Encrypt every `user` and `system` message with ECDH → HKDF-SHA256 → AES-256-GCM.
 3. Send the request with `X-Venice-TEE-Client-Pub-Key` and `X-Venice-TEE-Model-Pub-Key` (secp256k1 hex keys), `X-Venice-TEE-Signing-Algo: ecdsa`, and `stream: true` (the guide requires streaming). Malformed headers → `400` with `{"error":{"message":"Invalid E2EE headers: …","type":"invalid_request_error"}}`.
 4. Decrypt the streamed content with your private key.
 
-On E2EE requests Venice injects nothing: no Venice system prompt, character, web search, or scraping. `file` parts → `400`. The guide also lists function calling as unsupported. Without E2EE headers (or with `enable_e2ee: false`) the same model runs in TEE-only mode. TEE responses carry `X-Venice-TEE: true` and `X-Venice-TEE-Provider`. E2EE is **not** available on `/responses`.
+### `near-v4` (sealed envelope)
+
+When `e2eeProtocols` prefers `near-v4`:
+
+1. Attest with `GET /api/v1/tee/attestation/near/4?model=<id>` (or `GET /tee/attestation` plus `X-Venice-TEE-E2EE-Version: near-v4`). Same unauthenticated 10 req/min/IP limit. A `v1` version header on the versioned path → `400`. Keep the verified signers and `upstream_model`.
+2. After the turn, `GET /api/v1/tee/signature` with `X-Venice-TEE-E2EE-Version: near-v4` and the same `signing_algo`. A `provider_tee` receipt binds the canonical model and exact request/response bytes to the worker signer; a `gateway` receipt binds only those bytes to the gateway signer.
+3. The sealed chat body and extra headers (`encrypted_request`, `X-Venice-Model-Id`, …) are **not in OpenAPI**. Follow [Migrate E2EE from v1](https://docs.venice.ai/guides/features/e2ee-migration). Do not send the `v1` per-field encryption body on a `near-v4` turn.
+
+On E2EE requests Venice injects nothing: no Venice system prompt, character, web search, or scraping. `file` parts → `400`. The `v1` guide also lists function calling as unsupported. Without E2EE headers (or with `enable_e2ee: false`) the same model runs in TEE-only mode. TEE responses carry `X-Venice-TEE: true` and `X-Venice-TEE-Provider`. E2EE is **not** available on `/responses`.
 
 ## Streaming
 
@@ -299,7 +311,7 @@ On E2EE requests Venice injects nothing: no Venice system prompt, character, web
 
 | Status | When |
 |---|---|
-| `400` | Invalid body (`error: "Invalid request parameters"`, per-field reasons in `issues[]`), capability rejections, invalid image/video, too many parts, context length exceeded, token cap exceeded, bad E2EE headers |
+| `400` | Invalid body (`error: "Invalid request parameters"`, per-field reasons in `issues[]`), capability rejections, invalid image/video, too many parts, context length exceeded, token cap exceeded, bad E2EE headers, near-v4 attestation on a `v1`-only model, conflicting `X-Venice-TEE-E2EE-Version` |
 | `401` | Invalid API key or SIWX sign-in; also a model that requires a paid subscription |
 | `402` | No credentials at all (x402 discovery body — not `401`), insufficient balance, or API-key spend limit. x402 insufficient balance: `code: "PAYMENT_REQUIRED"` body with `topUpInstructions` + `siwxChallenge`, and a `PAYMENT-REQUIRED` header ([`venice-x402`](../venice-x402/SKILL.md)) |
 | `403` | Model not allowed by the API key's `modelPrivacy`, region-restricted model, or provider restriction |

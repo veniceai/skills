@@ -67,6 +67,7 @@ PATH_IGNORE = re.compile(r"^/$|^/health$|^/ping$")
 # the path up; the assertion below fails loudly if that happens.
 UNSPECCED_LIVE_PATHS = {
     "/tee/attestation",
+    "/tee/attestation/near/4",
     "/tee/signature",
 }
 
