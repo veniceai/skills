@@ -1,6 +1,6 @@
 ---
 name: venice-chat
-description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), streaming, prompt caching, structured output, per-model caps, and model feature suffixes.
+description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), Gemini thought_signature / extra_content.google.thought_signature round-trip, streaming, prompt caching, structured output, per-model caps, and model feature suffixes.
 ---
 
 # Venice Chat Completions
@@ -240,7 +240,7 @@ Any content part can carry `{"cache_control": {"type": "ephemeral"}}` or `{"type
 - Reasoning arrives in `message.reasoning_content` (`delta.reasoning_content` when streaming); `<think>` tags are removed from `content`. Some providers return encrypted or summarized reasoning.
 - Supported effort values are per model: check `model_spec.capabilities.supportsReasoningEffort`, `reasoningEffortOptions`, and `defaultReasoningEffort`. On most Claude models and on OpenAI GPT models, a value outside `reasoningEffortOptions` → `400` (`none` is always accepted as a Venice-level off switch; on OpenAI models `minimal` is also accepted and maps to the lowest supported level). Other models are not pre-validated, so stick to `reasoningEffortOptions`.
 - To turn thinking off, prefer `reasoning: {"enabled": false}` or `venice_parameters.disable_thinking: true` — both degrade gracefully on mandatory-reasoning models. `reasoning_effort: "none"` also disables thinking where the model allows it, but some mandatory-reasoning models reject it; prefer the two switches above.
-- Some models return `reasoning_details[]` (and Gemini via native transport returns `thought_signature`) on the assistant message. **Pass them back verbatim** on the next turn, especially in tool loops, to preserve thought signatures.
+- Some models return `reasoning_details[]` on the assistant message. Gemini via native GCP transport also returns a thought signature as top-level `thought_signature` and/or `extra_content.google.thought_signature` (same value — pass back **either one** exactly as received). **Pass `reasoning_details` back verbatim** on the next turn, especially in tool loops.
 - Reasoning tokens count toward `max_completion_tokens` and are billed as output.
 
 ## Structured output (`response_format`)
@@ -318,7 +318,7 @@ See [`venice-errors`](../venice-errors/SKILL.md) for shapes and retry strategy.
 - Image and video URLs must be publicly reachable **without redirects**. Signed S3 URLs that redirect or localhost URLs fail.
 - Audio cannot be a URL — always base64.
 - Single-image vision models drop older images each turn; put images in the **last** user message.
-- Round-trip `reasoning_details` / `thought_signature` unchanged in multi-turn tool loops.
+- Round-trip `reasoning_details` unchanged. For Gemini, pass back either top-level `thought_signature` or `extra_content.google.thought_signature` exactly as received — they carry the same signature; do not invent or rewrite either field.
 - `character_slug` adds the character's system prompt ahead of yours. Venice's own prompt is still included unless the character uses a custom system prompt or you set `include_venice_system_prompt: false`.
 - `web_search` / `x_search` tool entries are not Venice search — use `venice_parameters`.
 - OpenAI reasoning models reject `seed`, `stop`, `n > 1`, and non-zero penalties.
