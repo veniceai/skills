@@ -28,7 +28,7 @@ For text-to-image generation, see [`venice-image-generate`](../venice-image-gene
 | Model | `model` (default `firered-image-edit`) | `modelId` (default `firered-image-edit`) | fixed: `upscaler` | fixed: `bria-bg-remover` |
 
 - Accepted input formats: JPEG, PNG, WebP, HEIF/HEIC, AVIF. SVG is rejected. Background-remove doesn't pre-validate the format; it passes the image straight to the model.
-- Files must be < **25 MB** (multipart files over 25 MB return `413`). URLs fetched for edit and multi-edit are capped at 25 MB too. JSON bodies over 35 MB (for example a large base64 image) return `413`.
+- Files must be < **25 MB** (multipart files over 25 MB return `413`). URLs fetched for edit and multi-edit are capped at 25 MB too. JSON bodies over 35 MB (for example a large base64 image) return `413`. **`/image/multi-edit` is tighter:** the whole request (JSON or multipart) must stay under **32 MiB**; larger requests are rejected with `413` before they reach the API.
 - URLs are fetched server-side and must be publicly reachable. Private, internal, and metadata hosts are blocked (`400`).
 - All four endpoints return the image as **binary**, never JSON. There is no `return_binary` field (that flag only exists on `/image/generate`).
 - JSON bodies on edit, multi-edit, and background-remove are **strict**: unknown fields are a `400`. `/image/upscale` ignores unknown fields.
@@ -227,7 +227,7 @@ curl https://api.venice.ai/api/v1/image/background-remove \
 | `402` | No credentials at all (x402 payment-requirements body + `PAYMENT-REQUIRED` header), insufficient balance (Bearer: `"Insufficient USD or Diem balance…"`; x402 wallet: `PAYMENT_REQUIRED` body + header), or the API key's USD/DIEM spend limit is reached. |
 | `403` | The API key's `modelPrivacy` setting blocks the model. A `PRIVATE_ONLY` key can't use anonymized models, which includes most edit models and `bria-bg-remover`. |
 | `404` | Edit / multi-edit: the provider couldn't find or fetch the input media (the body carries the provider's message). |
-| `413` | Multipart file over 25 MB, or request body too large. |
+| `413` | Multipart file over 25 MB, JSON body over 35 MB, or `/image/multi-edit` whose whole request exceeds **32 MiB** (rejected before the API). |
 | `415` | `/image/multi-edit` only, when the body is empty. A wrong `Content-Type` on any route is a `400` (`"'Content-Type' must be 'application/json'"`) — send JSON or multipart. |
 | `422` | Content-policy violation on edit / multi-edit (`{"error":"Your prompt violates the content policy of Venice.ai or the model provider"}`, no `code` field), or an image exceeds a pixel limit during processing (e.g. an `/image/edit` input over 8K). |
 | `429` | Rate limited, or the upstream provider is overloaded. |
@@ -242,7 +242,7 @@ A `422` content-policy rejection is normally not charged. If Venice's own modera
 - `resolution` behaves differently per endpoint. On `/image/edit`, sending it to a model without resolutions is a `400`. On `/image/multi-edit`, it is silently dropped.
 - `quality` exists on `/image/multi-edit` but not on `/image/edit`.
 - Don't send `aspect_ratio: "auto"` to a model whose `aspectRatios` don't include it (e.g. `gpt-image-2-edit`). Omit the field instead.
-- For multipart `/image/multi-edit`, send **multiple parts with the same field name `images`**. Order matters: the base image goes first.
+- For multipart `/image/multi-edit`, send **multiple parts with the same field name `images`**. Order matters: the base image goes first. Keep the whole request under **32 MiB** or you get `413` before the API.
 - `/image/upscale` needs **raw** base64 in JSON. Strip any `data:image/...;base64,` prefix. Edit, multi-edit, and background-remove accept data URIs.
 - `/image/upscale` with `scale: 4` on a large input is silently reduced to stay under 16 MP, and it still bills at the 4× rate if the effective scale is above 2.
 - `enhance_prompt` on edit / multi-edit bills $0.04 whenever a rewrite is produced. Leave it off for latency- or cost-sensitive calls.
