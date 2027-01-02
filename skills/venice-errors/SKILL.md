@@ -68,11 +68,12 @@ FastAPI-style validation errors (e.g. from the TypeSafe provider behind `POST /d
 ```json
 {
   "error": "Your prompt violates the content policy of Venice.ai or the model provider",
-  "suggested_prompt": "A cinematic instrumental track inspired by stormy weather and dramatic tension."
+  "suggested_prompt": "A cinematic instrumental track inspired by stormy weather and dramatic tension.",
+  "credits_refunded": true
 }
 ```
 
-Returned by chat, responses, image edit and multi-edit, and audio generation. `/image/generate` does not use it (a blocked image comes back as a `200` with `x-venice-is-content-violation: true`), and video content-policy rejections arrive on `/video/retrieve` rather than on queue. `suggested_prompt` is only emitted by `/audio/queue` and `/audio/retrieve`; when present, retry once with it if the user consents. Other `422`s include `"Your input was blocked by content moderation."` and media-validation failures (image too large, bad aspect ratio, audio/video duration out of range, ASR unable to process the audio).
+Returned by chat, responses, image edit and multi-edit, and audio generation. The image edit / multi-edit spec names this `ImageContentViolationError`. `credits_refunded` is present on every content-policy rejection: `true` if the request ended without a charge, `false` if the image was generated and then rejected by moderation (charged). It is absent on other `422`s such as an input image over the pixel limit. `retryable` follows the same present-on-policy / absent-on-pixel-limit rule. `/image/generate` does not use this body for a blocked image (that still comes back as a `200` with `x-venice-is-content-violation: true`), and video content-policy rejections arrive on `/video/retrieve` rather than on queue. `suggested_prompt` is only emitted by `/audio/queue` and `/audio/retrieve`; when present, retry once with it if the user consents. Other `422`s include `"Your input was blocked by content moderation."` and media-validation failures (image too large, bad aspect ratio, audio/video duration out of range, ASR unable to process the audio).
 
 ### 6. `ProviderContentPolicyError` - `422` on `/video/retrieve`
 
@@ -164,7 +165,7 @@ On inference routes a bad `SIGN-IN-WITH-X` returns `{ "error": "<message>", "cod
 | `410` | `StandardError` | Retired endpoint (`GET /billing/usage`, `POST /video/transcriptions`). Message names the replacement. | Migrate. **Never retry.** |
 | `413` | `PayloadTooLargeError` | JSON body over 35 MB (`"Request body exceeds the maximum allowed size."`) or a multipart file over 25 MB. | Shrink the upload. |
 | `415` | `StandardError` | Rare: `/image/multi-edit` with an empty body, or a body sent with a `Content-Encoding` / charset the server can't decode (`"Request encoding is not supported"`). A wrong `Content-Type` on any route is answered with `400`. | Fix headers. |
-| `422` | `ContentViolationError`, `ProviderContentPolicyError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). | Change the prompt / media. One retry with `suggested_prompt` if offered. |
+| `422` | `ContentViolationError` (`ImageContentViolationError` on image edit / multi-edit), `ProviderContentPolicyError`, or `StandardError` | Content policy, or media that can't be processed (dimensions, duration, unreadable audio). Image content-policy bodies include `credits_refunded`. | Change the prompt / media. One retry with `suggested_prompt` if offered. Check `credits_refunded` before assuming a free retry. |
 | `429` | `StandardError` or `{ error, code }` | Request/token rate limit, error budget exhausted, model overloaded, x402 concurrency (`X402_CONCURRENCY_LIMIT`, 5 in-flight per wallet), or a per-route limiter (crypto RPC, `/x402/*`, `/tee/*`, retired endpoints). | See rate limits below. |
 | `500` | `StandardError` | Unexpected failure. | Backoff and retry. |
 | `502` | `StandardError` | Upstream failure (TTS, ASR, TEE, video fetch). | Backoff and retry. |
