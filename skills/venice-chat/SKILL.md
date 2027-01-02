@@ -1,6 +1,6 @@
 ---
 name: venice-chat
-description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), streaming, prompt caching, structured output, per-model caps, and model feature suffixes.
+description: Call POST /chat/completions on Venice. Covers the OpenAI-compatible request shape, Venice-only venice_parameters (web search, web_search_provider, scraping, citations, E2EE, characters, thinking control, X search), anon_user_id, multimodal inputs (images/audio/video/files), tool calls, reasoning controls (reasoning_effort, reasoning.enabled), streaming, prompt caching, structured output, per-model caps, and model feature suffixes.
 ---
 
 # Venice Chat Completions
@@ -38,7 +38,7 @@ client = OpenAI(api_key=os.environ["VENICE_API_KEY"], base_url="https://api.veni
 resp = client.chat.completions.create(
     model="zai-org-glm-5-1",
     messages=[{"role": "user", "content": "Summarize today's AI news."}],
-    extra_body={"venice_parameters": {"enable_web_search": "auto", "include_venice_system_prompt": False}},
+    extra_body={"venice_parameters": {"enable_web_search": "auto", "web_search_provider": "exa", "include_venice_system_prompt": False}},
 )
 ```
 
@@ -111,6 +111,7 @@ All optional. Unknown keys inside `venice_parameters` are dropped.
 | `disable_thinking` | bool | `false` | Disable thinking on supported reasoning models and strip reasoning. On models that can't turn reasoning off, reasoning still runs (some drop to their lowest effort) but is stripped from the response; those reasoning tokens may still be billed. |
 | `enable_e2ee` | bool | `true` | On E2EE-capable models, use E2EE when E2EE headers are present. `false` forces TEE-only mode. |
 | `enable_web_search` | `"off"` / `"auto"` / `"on"` | `"off"` | Venice web search. `on` always searches; `auto` lets a classifier decide. |
+| `web_search_provider` | `"exa"` / `"brave"` | `"exa"` | Provider for Venice web search (both Zero Data Retention). Leaving it unset may search with `"brave"` instead (for example when Exa is unavailable); an explicit `"exa"` never falls back to `"brave"`. Echoed on the response only when the request selected one. Also a model feature suffix. |
 | `enable_web_scraping` | bool | `false` | Scrape URLs found in the latest user message. When URLs are found, scraping replaces web search for that request. |
 | `enable_web_citations` | bool | `false` | Ask the model to cite sources as `^1^` / `^1,3^`. |
 | `include_search_results_in_stream` | bool | `false` | Experimental. Streaming only: emit a `choices: []` chunk carrying `venice_parameters.web_search_citations` at the end of the stream, before `data: [DONE]`. |
@@ -131,6 +132,7 @@ Values are URL-decoded; booleans are `true` / `false`. Suffixes override the sam
 | Key | Values | Maps to |
 |---|---|---|
 | `enable_web_search` | `on` / `off` / `auto` | `venice_parameters.enable_web_search` |
+| `web_search_provider` | `exa` / `brave` | `venice_parameters.web_search_provider` |
 | `enable_web_citations` | `true` / `false` | `venice_parameters.enable_web_citations` |
 | `enable_web_scraping` | `true` / `false` | `venice_parameters.enable_web_scraping` |
 | `include_venice_system_prompt` | `true` / `false` | `venice_parameters.include_venice_system_prompt` |
@@ -144,7 +146,7 @@ Unknown keys are silently ignored. `enable_e2ee` and `enable_x_search` are **not
 
 ```
 zai-org-glm-5-1:enable_web_search=on
-kimi-k2-6:strip_thinking_response=true&enable_web_search=auto
+kimi-k2-6:strip_thinking_response=true&enable_web_search=auto&web_search_provider=exa
 zai-org-glm-5-1:character_slug=alan-watts
 ```
 
@@ -291,6 +293,7 @@ On E2EE requests Venice injects nothing: no Venice system prompt, character, web
 ## Web search
 
 - Non-streaming responses include `venice_parameters.web_search_citations[]` with `url`, `title`, `content` (snippet), and `date`. Add `enable_web_citations: true` to get `^n^` markers in the text.
+- `web_search_provider` selects Exa or Brave (both ZDR). Default `"exa"`. Leave it unset only if a Brave fallback is acceptable; send `"exa"` when you need Exa with no Brave fallback. The response echoes `venice_parameters.web_search_provider` only when the request set it.
 - Search is skipped on E2EE requests, when the last user message contains an image, and when scraping found URLs in that message.
 - `return_search_results_as_documents: true` adds a synthetic tool call `{id:"web_search_call", type:"function", function:{name:"web_search", arguments:"{\"documents\":[{id,title,url,snippet,published_at}]}"}}` and sets `finish_reason: "tool_calls"`. Don't try to execute it.
 - Billing: $0.01 per search-augmented request, $0.01 per scraped URL, $0.01 per xAI X search.
@@ -321,4 +324,5 @@ See [`venice-errors`](../venice-errors/SKILL.md) for shapes and retry strategy.
 - Round-trip `reasoning_details` / `thought_signature` unchanged in multi-turn tool loops.
 - `character_slug` adds the character's system prompt ahead of yours. Venice's own prompt is still included unless the character uses a custom system prompt or you set `include_venice_system_prompt: false`.
 - `web_search` / `x_search` tool entries are not Venice search — use `venice_parameters`.
+- Unset `web_search_provider` may search with Brave; `"exa"` never falls back. `/responses` drops this key — send it on `/chat/completions` (or as a model feature suffix).
 - OpenAI reasoning models reject `seed`, `stop`, `n > 1`, and non-zero penalties.
